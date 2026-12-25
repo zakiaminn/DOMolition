@@ -1,0 +1,172 @@
+import { readFileSync } from 'node:fs';
+import { createServer, type RequestListener } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import path from 'node:path';
+import { test as base, expect, type Locator } from '@playwright/test';
+import type * as DOMolition from '../src/vanilla';
+
+declare global {
+  interface Window {
+    DOMolition: typeof DOMolition;
+  }
+}
+
+export type Color = [red: number, green: number, blue: number];
+export type Box = { x: number; y: number; width: number; height: number };
+
+export const css = (color: Color) => `rgb(${color.join(', ')})`;
+
+const BUNDLE = path.join(__dirname, '../dist/domolition.global.js');
+
+// The page starts empty. Tests put their own element in it with `render`.
+const PAGE = `<!doctype html>
+<meta charset="utf-8">
+<title>DOMolition tests</title>
+<style>body { margin: 0; background: white }</style>
+<body><script src="/domolition.global.js"></script></body>`;
+
+const GREEN_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="rgb(0, 160, 0)"/></svg>';
+export const IMAGE_COLOR: Color = [0, 160, 0];
+
+// Serves the test page, the bundle and one image. It never sends CORS headers,
+// so the same image served from the second port can be shown but not read.
+const serve: RequestListener = (request, response) => {
+  const send = (type: string, body: string) => response.writeHead(200, { 'content-type': type }).end(body);
+  switch (request.url) {
+    case '/':
+      return send('text/html', PAGE);
+    case '/domolition.global.js':
+      return send('text/javascript', readFileSync(BUNDLE, 'utf8'));
+    case '/image.svg':
+      return send('image/svg+xml', GREEN_SVG);
+    default:
+      return response.writeHead(404).end();
+  }
+};
+
+// Any free port, so test runs in several checkouts can't get in each other's way.
+const startServer = async () => {
+  const server = createServer(serve);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as AddressInfo;
+  return { url: `http://127.0.0.1:${port}`, close: () => server.close() };
+};
+
+/** Calls `shatter()` on the element and returns what tests need to look at. */
+export const shatter = async (element: Locator, config: Omit<DOMolition.ShatterConfig, 'onComplete'> = {}) => {
+  const run = await element.evaluateHandle((node, config) => {
+    // The canvas is added and first painted in one go, and observers run right
+    // after that. So this always gets the first frame, however slow the machine is.
+    const canvasAdded = new Promise<ImageData>((resolve) => {
+      new MutationObserver((records, observer) => {
+        for (const added of records.flatMap((record) => [...record.addedNodes])) {
+          if (!(added instanceof HTMLCanvasElement) || !added.dataset.domolition) continue;
+          observer.disconnect();
+          resolve(added.getContext('2d')!.getImageData(0, 0, added.width, added.height));
+        }
+      }).observe(document.body, { childList: true });
+    });
+
+    const run = {
+      completions: 0,
+      handle: window.DOMolition.shatter(node as HTMLElement, { ...config, onComplete: () => void run.completions++ }),
+      firstFrame: null as unknown as Promise<ImageData>,
+    };
+    // Rejects with the real reason if the capture fails, instead of waiting for a timeout.
+    run.firstFrame = Promise.race([
+      canvasAdded,
+      run.handle.finished.then(() => Promise.reject(new Error('Finished without drawing anything'))),
+    ]);
+    run.firstFrame.catch(() => {});
+    return run;
+  }, config);
+
+  return {
+    /** Waits until the effect canvas is on the page. */
+    canvas: () => run.evaluate(async ({ firstFrame }) => void (await firstFrame)),
+    /** Waits until the effect is over. */
+    finished: () => run.evaluate(({ handle }) => handle.finished),
+    reset: () => run.evaluate(({ handle }) => handle.reset()),
+    /** How many times `onComplete` was called. */
+    completions: () => run.evaluate(({ completions }) => completions),
+    /**
+     * Where a colour was painted in the first frame, in page pixels, and how much
+     * of that box it fills (0 to 1). Null when the colour isn't there.
+     * Use it with `glass`: its first frame is the whole picture, with thin cracks on top.
+     */
+    painted: (color: Color) =>
+      run.evaluate(async ({ firstFrame }, [red, green, blue]) => {
+        const { data, width, height } = await firstFrame;
+        const near = (a: number, b: number) => Math.abs(a - b) <= 8;
+        let count = 0;
+        let [left, top, right, bottom] = [Infinity, Infinity, -1, -1];
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i + 3] < 250 || !near(data[i], red) || !near(data[i + 1], green) || !near(data[i + 2], blue)) continue;
+          const x = (i / 4) % width;
+          const y = Math.floor(i / 4 / width);
+          count++;
+          left = Math.min(left, x);
+          right = Math.max(right, x + 1);
+          top = Math.min(top, y);
+          bottom = Math.max(bottom, y + 1);
+        }
+        if (!count) return null;
+        const scale = width / window.innerWidth;
+        const box = { x: left / scale, y: top / scale, width: (right - left) / scale, height: (bottom - top) / scale };
+        return { box, filled: count / ((right - left) * (bottom - top)) };
+      }, color),
+  };
+};
+
+export type Run = Awaited<ReturnType<typeof shatter>>;
+
+/** Checks that a colour was painted exactly over `box`. The cracks blur the edges by a pixel or two. */
+export const expectPaintedAt = async (run: Run, color: Color, box: Box | null) => {
+  const painted = await run.painted(color);
+  expect(painted, `${css(color)} should be in the picture`).not.toBeNull();
+  for (const side of ['x', 'y', 'width', 'height'] as const) {
+    expect(Math.abs(painted!.box[side] - box![side]), `${css(color)} ${side}: ${painted!.box[side]}, expected ${box![side]}`).toBeLessThanOrEqual(3);
+  }
+  expect(painted!.filled, `${css(color)} should fill its box`).toBeGreaterThan(0.75);
+};
+
+type Fixtures = {
+  /** Puts HTML on the page, waits for its images, and returns the element with id "target". */
+  render: (html: string) => Promise<Locator>;
+};
+type WorkerFixtures = {
+  site: string;
+  /** Another origin, which sends no CORS headers. */
+  otherSite: string;
+};
+
+export const test = base.extend<Fixtures, WorkerFixtures>({
+  site: [
+    async ({}, use) => {
+      const server = await startServer();
+      await use(server.url);
+      server.close();
+    },
+    { scope: 'worker' },
+  ],
+  otherSite: [
+    async ({}, use) => {
+      const server = await startServer();
+      await use(server.url);
+      server.close();
+    },
+    { scope: 'worker' },
+  ],
+  render: async ({ page, site }, use) => {
+    await page.goto(site);
+    await use(async (html) => {
+      await page.evaluate((html) => document.body.insertAdjacentHTML('beforeend', html), html);
+      // Loaded or failed, either is fine. Only "still loading" would make a test unsteady.
+      await page.waitForFunction(() => [...document.images].every((image) => image.complete));
+      return page.locator('#target');
+    });
+  },
+});
+
+export { expect };

@@ -36,7 +36,10 @@
   ],
   "scripts": {
     "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsup",
-    "dev": "tsup --watch"
+    "dev": "tsup --watch",
+    "typecheck": "tsc --noEmit && tsc -p e2e",
+    "test": "npm run build && playwright test --project=chromium",
+    "prepublishOnly": "npm run build"
   },
   "keywords": [
     "react",
@@ -77,8 +80,10 @@
     }
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/d3-delaunay": "^6.0.4",
     "@types/matter-js": "^0.20.2",
+    "@types/node": "^22.20.8",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "react": "^19.0.0",
