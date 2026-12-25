@@ -225,6 +225,8 @@ import { EFFECTS, type DestructionEffect } from 'domolition';
 
 Exported from `domolition/vanilla` (no React), from the main `domolition` entry, and as `window.DOMolition.shatter` in the `<script>` build.
 
+`element` is any HTML element or a whole `<svg>`. For a shape inside an `<svg>`, the promises reject and nothing happens to it.
+
 | Option | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `effect` | `DestructionEffect` | `'glass'` | Which engine to run. |
@@ -274,8 +276,9 @@ reports it as usual: `onGone` and `onShatterComplete`, or `gone`, `onComplete` a
 effect canvas is `aria-hidden`.
 
 While the UI is destroyed it is `inert`, so nothing inside it can be focused or read out by a screen
-reader until `reset()`. If the destroyed UI had the focus, the focus is lost: after a delete, move it
-somewhere sensible, such as the next item in the list.
+reader until `reset()`. An `<svg>` can't be `inert`, so it gets `visibility: hidden` instead. If the
+destroyed UI had the focus, the focus is lost: after a delete, move it somewhere sensible, such as
+the next item in the list.
 
 If the user explicitly asks to see the animation anyway, for example through a "play anyway"
 control like the one on the [demo page](https://zakiaminn.github.io/DOMolition/), pass

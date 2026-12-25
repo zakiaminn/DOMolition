@@ -77,15 +77,33 @@ const isTurned = ({ m12, m13, m21, m23 }: DOMMatrix) => [m12, m13, m21, m23].som
 /** True when the `rotate` property is used. Older browsers don't have it. */
 const hasRotate = ({ rotate }: CSSStyleDeclaration) => !!rotate && rotate !== 'none';
 
+/** What `shatter()` can destroy: an HTML element, or a whole `<svg>`. */
+type Target = HTMLElement | SVGSVGElement;
+
+/** True for a shape in an SVG, or an `<svg>` in another one. These have no box of their own on the page. */
+const isInsideSvg = ({ parentElement: parent }: Element) =>
+  parent instanceof SVGElement && !(parent instanceof SVGForeignObjectElement);
+
+/** The size in the layout. An `<svg>` has no `offsetWidth`, but no scrollbars either. */
+const layoutSize = (element: Target, own: CSSStyleDeclaration) => {
+  if (!(element instanceof SVGElement)) return [element.offsetWidth, element.offsetHeight];
+  if (!element.getClientRects().length) return [0, 0];
+  const { borderLeftWidth, borderRightWidth, borderTopWidth, borderBottomWidth } = own;
+  return [
+    element.clientWidth + parseFloat(borderLeftWidth) + parseFloat(borderRightWidth),
+    element.clientHeight + parseFloat(borderTopWidth) + parseFloat(borderBottomWidth),
+  ];
+};
+
 /**
  * How to take the picture: its size on screen, and style overrides for the copy
  * we take it of. The copy has to sit at the top left of its own picture, so anything
  * that moves the element around the page (margin, offsets, translation) is dropped,
  * or it would slide out of frame. Rotation stays: it is part of how the element looks.
  */
-const measure = (element: HTMLElement) => {
-  const { offsetWidth, offsetHeight } = element;
+const measure = (element: Target) => {
   const own = getComputedStyle(element);
+  const [offsetWidth, offsetHeight] = layoutSize(element, own);
   const matrix = new DOMMatrix(own.transform);
   matrix.m41 = 0;
   matrix.m42 = 0;
@@ -99,6 +117,8 @@ const measure = (element: HTMLElement) => {
   };
   // Still positioned, so absolutely positioned children keep their anchor.
   if (own.position !== 'static') style.position = 'relative';
+  // Or it would stand on a line of text, with room above it.
+  if (element instanceof SVGElement) style.display = 'block';
 
   // Inside something rotated or skewed, there is no telling how far the element is scaled.
   let isScaleKnown = !hasRotate(own);
@@ -127,7 +147,7 @@ const measure = (element: HTMLElement) => {
   if (own.transform !== 'none') style.transform = matrix.toString();
   const width = offsetWidth * scaleX;
   const height = offsetHeight * scaleY;
-  return { style, width, height, isEmpty: width < 1 || height < 1 };
+  return { style, offsetWidth, offsetHeight, width, height, isEmpty: width < 1 || height < 1 };
 };
 
 /**
@@ -395,7 +415,7 @@ const keepParts = (element: Element) => {
  * popover or fullscreen element, or one itself. Those are above any z-index.
  * False when the browser has no popovers, as the canvas can't get up there then.
  */
-const isInTopLayer = (element: HTMLElement) => {
+const isInTopLayer = (element: Target) => {
   if (!window.CSS?.supports?.('selector(:popover-open)')) return false;
   // Stops at <body>: the canvas goes in there, so a fullscreen page holds it already.
   for (let node: Element | null = element; node && node !== document.body; node = parentOf(node)) {
@@ -424,10 +444,10 @@ const showInTopLayer = (canvas: HTMLCanvasElement) => {
  * Elements that have been shattered and not put back yet. Calling the entry adds
  * another `onComplete` to that run and returns its handle.
  */
-const running = new WeakMap<HTMLElement, (onComplete?: () => void) => ShatterHandle>();
+const running = new WeakMap<Target, (onComplete?: () => void) => ShatterHandle>();
 
 /**
- * Blow up a DOM element. Snapshots it, hides the real one (layout is kept, so
+ * Blow up an HTML element or a whole `<svg>`. Snapshots it, hides the real one (layout is kept, so
  * nothing jumps), and plays the chosen effect on a full-screen canvas overlay.
  *
  * Calling it again on the same element before `reset()` doesn't start a second
@@ -444,7 +464,7 @@ const running = new WeakMap<HTMLElement, (onComplete?: () => void) => ShatterHan
  * card.remove(); // or handle.reset() to bring it back
  * ```
  */
-export const shatter = (element: HTMLElement, config: ShatterConfig = {}): ShatterHandle => {
+export const shatter = (element: Target, config: ShatterConfig = {}): ShatterHandle => {
   const {
     effect = 'glass',
     shardCount = 150,
@@ -465,7 +485,9 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
   const prevOpacity = element.style.opacity;
   const prevPointerEvents = element.style.pointerEvents;
   const prevTransition = element.style.transition;
-  const prevInert = element.inert;
+  const isSvg = element instanceof SVGElement;
+  const prevInert = !isSvg && element.inert;
+  const prevVisibility = element.style.visibility;
 
   let engine: ShatterEngineInstance | null = null;
   let canvas: HTMLCanvasElement | null = null;
@@ -490,8 +512,9 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
     element.style.transition = transition;
     element.style.opacity = '0';
     element.style.pointerEvents = 'none';
-    // Can't be seen, so it shouldn't be focused or read out either.
-    element.inert = true;
+    // Can't be seen, so it shouldn't be focused or read out either. Only HTML has `inert`.
+    if (isSvg) element.style.visibility = 'hidden';
+    else element.inert = true;
   };
 
   const removeCanvas = () => {
@@ -546,7 +569,8 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
     element.style.transition = prevTransition;
     element.style.opacity = prevOpacity;
     element.style.pointerEvents = prevPointerEvents;
-    element.inert = prevInert;
+    if (isSvg) element.style.visibility = prevVisibility;
+    else element.inert = prevInert;
   };
 
   const reset = () => {
@@ -573,11 +597,25 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
     return handle;
   });
 
+  // Leaves the page as we found it.
+  const fail = (error: unknown) => {
+    restore();
+    rejectGone(error);
+    rejectFinished(error);
+  };
+
+  if (isInsideSvg(element)) {
+    fail(new TypeError(`DOMolition: can't destroy a <${element.localName}> inside an <svg>, only the whole <svg>`));
+    return handle;
+  }
+
   // Accessibility: if the user opted out of motion, skip the animation. A short
   // opacity fade (no movement) makes it read as intentional rather than broken.
   // We still report completion so app state stays consistent.
   if (reducedMotion === 'respect' && prefersReducedMotion()) {
-    hideElement(`opacity ${REDUCED_MOTION_FADE_MS}ms ease`);
+    const fade = `opacity ${REDUCED_MOTION_FADE_MS}ms ease`;
+    // `visibility` jumps at the end of its time, so the fade can be seen.
+    hideElement(isSvg ? `${fade}, visibility ${REDUCED_MOTION_FADE_MS}ms` : fade);
     fadeTimer = setTimeout(() => {
       if (!isReset) finish();
     }, REDUCED_MOTION_FADE_MS);
@@ -598,12 +636,12 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
         return true;
       };
       beforeCopy(element);
-      const sourceCanvas = await toCanvas(element, {
+      const sourceCanvas = await toCanvas(element as HTMLElement, {
         // Called for everything inside the element, right before it is copied.
         filter: beforeCopy,
         pixelRatio: dpr,
-        width: element.offsetWidth,
-        height: element.offsetHeight,
+        width: picture.offsetWidth,
+        height: picture.offsetHeight,
         canvasWidth: picture.width,
         canvasHeight: picture.height,
         style: picture.style,
@@ -677,11 +715,7 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
       engine.start();
     } catch (error) {
       // Reset while capturing: the element may already belong to a newer call.
-      if (isReset) return;
-      // Leave the page as we found it.
-      restore();
-      rejectGone(error);
-      rejectFinished(error);
+      if (!isReset) fail(error);
     }
   })();
 
