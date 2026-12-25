@@ -32,9 +32,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
   }
 }
 
-// Still broken: https://github.com/zakiaminn/DOMolition/issues/4
-// The second call saves the already hidden styles and puts those back.
-test.fixme('triggering twice and resetting both leaves the element visible', async ({ render, page }) => {
+test('triggering twice and resetting both leaves the element visible', async ({ render, page }) => {
   const target = await render(card());
   const first = await shatter(target);
   await first.canvas();
@@ -44,4 +42,16 @@ test.fixme('triggering twice and resetting both leaves the element visible', asy
   await second.reset();
   expect(await inlineStyles(target)).toEqual({ opacity: '', pointerEvents: '', transition: '' });
   await expect(page.locator('canvas[data-domolition]')).toHaveCount(0);
+});
+
+test('triggering twice plays one effect and calls both onComplete callbacks', async ({ render, page }) => {
+  const target = await render(card());
+  const first = await shatter(target, { effect: 'melt' });
+  await first.canvas();
+  const second = await shatter(target, { effect: 'melt' });
+
+  await second.finished();
+  expect(await first.completions()).toBe(1);
+  expect(await second.completions()).toBe(1);
+  await expect(page.locator('canvas[data-domolition]')).toHaveCount(1);
 });

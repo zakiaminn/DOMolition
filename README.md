@@ -200,6 +200,8 @@ Returns a `ShatterHandle`:
 
 The element keeps its place in the layout while hidden, so nothing jumps. Call `element.remove()` yourself if it's gone for good.
 
+Calling `shatter()` again on the same element before `reset()` (a double click, say) returns the handle that is already running instead of starting a second effect. The new `onComplete` is still called, but the other options are ignored: `reset()` first to play a different effect.
+
 Images the browser won't let the page read (from another site without CORS headers) or that fail to load are left blank in the effect. Everything else plays as normal.
 
 ## How it works
