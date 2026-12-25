@@ -1,0 +1,166 @@
+import path from 'node:path';
+import type { Page } from '@playwright/test';
+import { build } from 'esbuild'; // comes with tsup
+import { expect, test } from './helpers';
+import type { AppOptions } from './react-page';
+
+// Bundled from the source, as the script build in dist/ doesn't have the React wrapper.
+let script: string;
+test.beforeAll(async () => {
+  const { outputFiles } = await build({ entryPoints: [path.join(__dirname, 'react-page.tsx')], bundle: true, write: false });
+  script = outputFiles[0].text;
+});
+
+test.beforeEach(async ({ page, site }) => {
+  await page.goto(site);
+  await page.addScriptTag({ content: script });
+});
+
+const renderApp = async (page: Page, options: AppOptions) => {
+  await page.evaluate((options) => window.renderApp(options), options);
+  await expect(page.locator('#target')).toHaveCount(1);
+};
+const trigger = (page: Page) => page.evaluate(() => window.app.triggerShatter());
+const calls = (page: Page) => page.evaluate(() => window.calls);
+const canvasesEver = (page: Page) => page.evaluate(() => window.canvases);
+const canvas = (page: Page) => page.locator('canvas[data-domolition]');
+
+/** Whether the pieces are still moving. */
+const isPlaying = (page: Page) =>
+  canvas(page).evaluate(async (canvas) => {
+    const before = (canvas as HTMLCanvasElement).toDataURL();
+    for (let i = 0; i < 5; i++) await new Promise(requestAnimationFrame);
+    return canvas.isConnected && (canvas as HTMLCanvasElement).toDataURL() !== before;
+  });
+
+for (const strict of [false, true]) {
+  test.describe(strict ? 'in Strict Mode' : 'without Strict Mode', () => {
+    test('an item that is removed in onGone still gets its whole effect', async ({ page }) => {
+      await renderApp(page, { strict, removeOn: 'onGone', clearRubbleAfter: 50 });
+      await trigger(page);
+      await expect(page.locator('#target')).toHaveCount(0);
+      expect(await isPlaying(page)).toBe(true);
+
+      await expect(canvas(page)).toHaveCount(0, { timeout: 20_000 });
+      // It was unmounted by the time the effect finished, so no onShatterComplete.
+      expect(await calls(page)).toEqual(['onGone']);
+      expect(await canvasesEver(page)).toBe(1);
+    });
+
+    test('isShattered from the start plays one effect and calls each callback once', async ({ page }) => {
+      await renderApp(page, { strict, isShattered: true, effect: 'slice', clearRubbleAfter: 50 });
+      await expect(canvas(page)).toHaveCount(1);
+      await expect(canvas(page)).toHaveCount(0, { timeout: 20_000 });
+      expect(await calls(page)).toEqual(['onGone', 'onShatterComplete']);
+      expect(await canvasesEver(page)).toBe(1);
+    });
+
+    for (const [name, options] of Object.entries({
+      'with reduced motion': {},
+      'with no size': { style: { display: 'none' } },
+    } satisfies Record<string, AppOptions>)) {
+      for (const clearRubbleAfter of [undefined, 50]) {
+        test(`isShattered from the start ${name} calls each callback once (clearRubbleAfter: ${clearRubbleAfter})`, async ({ page }) => {
+          if (name === 'with reduced motion') await page.emulateMedia({ reducedMotion: 'reduce' });
+          await renderApp(page, { strict, isShattered: true, clearRubbleAfter, ...options });
+          await expect.poll(() => calls(page)).toContain('onShatterComplete');
+          // Longer than the fade, so a second round would be over too.
+          await page.waitForTimeout(400);
+          expect(await calls(page)).toEqual(['onGone', 'onShatterComplete']);
+          expect(await canvasesEver(page)).toBe(0);
+          await expect(page.locator('#target')).toBeAttached();
+          expect(await page.locator('#target').evaluate((node) => node.parentElement!.style.opacity)).toBe('0');
+        });
+      }
+    }
+  });
+}
+
+test('without clearRubbleAfter, unmounting removes the canvas at once', async ({ page }) => {
+  await renderApp(page, {});
+  await trigger(page);
+  await expect(canvas(page)).toHaveCount(1);
+  await page.evaluate(() => window.app.remove());
+  // The rubble would stay for good if it wasn't removed.
+  await expect(canvas(page)).toHaveCount(0);
+  expect(await calls(page)).toEqual([]);
+});
+
+test('unmounting before onGone lets the effect finish without calling anything', async ({ page }) => {
+  await renderApp(page, { effect: 'collapse', clearRubbleAfter: 50 });
+  // In one go, so the item can't be gone before it is unmounted.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        new MutationObserver((_, observer) => {
+          if (!window.canvases) return;
+          observer.disconnect();
+          window.app.remove();
+          resolve();
+        }).observe(document.body, { childList: true });
+        window.app.triggerShatter();
+      })
+  );
+  await expect(page.locator('#target')).toHaveCount(0);
+  expect(await isPlaying(page)).toBe(true);
+  await expect(canvas(page)).toHaveCount(0, { timeout: 20_000 });
+  expect(await calls(page)).toEqual([]);
+});
+
+test('unmounting before the picture is taken calls the effect off', async ({ page }) => {
+  await renderApp(page, { clearRubbleAfter: 50 });
+  await page.evaluate(async () => {
+    // The picture is an image that has to be decoded, so this holds it up.
+    const { decode } = HTMLImageElement.prototype;
+    let goOn!: () => void;
+    const held = new Promise<void>((resolve) => (goOn = resolve));
+    const started = new Promise<void>((resolve) => {
+      HTMLImageElement.prototype.decode = async function () {
+        resolve();
+        await held;
+        return decode.call(this);
+      };
+    });
+    window.app.triggerShatter();
+    await started;
+    window.app.remove();
+    while (document.querySelector('#target')) await new Promise(requestAnimationFrame);
+    // React cleans up a little after it removes the element.
+    await new Promise((done) => setTimeout(done, 100));
+    goOn();
+  });
+  await page.waitForTimeout(500);
+  expect(await canvasesEver(page)).toBe(0);
+  expect(await calls(page)).toEqual([]);
+});
+
+test('onGone is not called after a reset, and is again after the next trigger', async ({ page }) => {
+  await renderApp(page, { effect: 'collapse', clearRubbleAfter: 50 });
+  await trigger(page);
+  await expect(canvas(page)).toHaveCount(1);
+  await page.evaluate(() => window.app.reset());
+  await expect(canvas(page)).toHaveCount(0);
+  await expect(page.locator('#target')).toBeVisible();
+  expect(await calls(page)).toEqual([]);
+
+  await trigger(page);
+  await expect.poll(() => calls(page), { timeout: 20_000 }).toEqual(['onGone', 'onShatterComplete']);
+});
+
+test('onGone is read from the latest props', async ({ page }) => {
+  await renderApp(page, { effect: 'collapse', tag: ' old' });
+  await trigger(page);
+  await renderApp(page, { effect: 'collapse', tag: ' new' });
+  await expect.poll(() => calls(page), { timeout: 20_000 }).toEqual(['onGone new', 'onShatterComplete new']);
+});
+
+test('a failed capture calls onError and not onGone', async ({ page }) => {
+  await renderApp(page, { clearRubbleAfter: 50 });
+  const errors: Error[] = [];
+  page.on('pageerror', (error) => errors.push(error));
+  await page.evaluate(() => (HTMLCanvasElement.prototype.getContext = () => null));
+  await trigger(page);
+  await expect.poll(() => calls(page)).toEqual(['onError']);
+  await expect(page.locator('#target')).toBeVisible();
+  expect(errors).toEqual([]);
+});
