@@ -72,8 +72,20 @@ const captureStyle = (element: HTMLElement): Partial<CSSStyleDeclaration> => {
 };
 
 /**
+ * Elements that have been shattered and not put back yet. Calling the entry adds
+ * another `onComplete` to that run and returns its handle.
+ */
+const running = new WeakMap<HTMLElement, (onComplete?: () => void) => ShatterHandle>();
+
+/**
  * Blow up a DOM element. Snapshots it, hides the real one (layout is kept, so
  * nothing jumps), and plays the chosen effect on a full-screen canvas overlay.
+ *
+ * Calling it again on the same element before `reset()` doesn't start a second
+ * effect: you get the first call's handle back, and the new options are ignored
+ * except `onComplete`, which is called when the effect finishes (straight away if
+ * it already has). To play another effect, `reset()` first. After a failed capture
+ * the element is back to normal, so the next call starts fresh.
  *
  * ```js
  * import { shatter } from 'domolition/vanilla';
@@ -94,6 +106,11 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
     reducedMotion = 'respect',
   } = config;
 
+  // Already being destroyed. Starting again would save the hidden styles as the
+  // ones to restore, and take a picture of an element that can't be seen.
+  const join = running.get(element);
+  if (join) return join(onComplete);
+
   // Remember the inline styles we touch so reset() restores them exactly.
   const prevOpacity = element.style.opacity;
   const prevPointerEvents = element.style.pointerEvents;
@@ -101,7 +118,8 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
 
   let engine: ShatterEngineInstance | null = null;
   let canvas: HTMLCanvasElement | null = null;
-  let isReset = false;
+  let isReset = false; // the element is back to normal, by reset() or a failed capture
+  let isFinished = false;
   let fadeTimer: ReturnType<typeof setTimeout> | undefined;
   let resolveFinished!: () => void;
   let rejectFinished!: (e: unknown) => void;
@@ -122,8 +140,18 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
     canvas = null;
   };
 
+  // One per call, each in its own microtask: if one throws, the others still run.
+  const waiting: Array<() => void> = [];
+  const addOnComplete = (callback?: () => void) => {
+    if (!callback) return;
+    if (isFinished) queueMicrotask(callback);
+    else waiting.push(callback);
+  };
+  addOnComplete(onComplete);
+
   const finish = () => {
-    onComplete?.();
+    isFinished = true;
+    waiting.forEach((callback) => queueMicrotask(callback));
     resolveFinished();
     if (clearRubbleAfter != null && canvas) {
       const c = canvas;
@@ -135,16 +163,27 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
     }
   };
 
-  const reset = () => {
-    if (isReset) return;
+  const restore = () => {
     isReset = true;
+    running.delete(element);
     clearTimeout(fadeTimer);
     removeCanvas();
     element.style.transition = prevTransition;
     element.style.opacity = prevOpacity;
     element.style.pointerEvents = prevPointerEvents;
+  };
+
+  const reset = () => {
+    if (isReset) return;
+    restore();
     resolveFinished();
   };
+
+  const handle: ShatterHandle = { finished, reset };
+  running.set(element, (callback) => {
+    addOnComplete(callback);
+    return handle;
+  });
 
   // Accessibility: if the user opted out of motion, skip the animation. A short
   // opacity fade (no movement) makes it read as intentional rather than broken.
@@ -155,7 +194,7 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
     fadeTimer = setTimeout(() => {
       if (!isReset) finish();
     }, REDUCED_MOTION_FADE_MS);
-    return { finished, reset };
+    return handle;
   }
 
   (async () => {
@@ -220,14 +259,13 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
       });
       engine.start();
     } catch (error) {
+      // Reset while capturing: the element may already belong to a newer call.
+      if (isReset) return;
       // Leave the page as we found it.
-      removeCanvas();
-      element.style.transition = prevTransition;
-      element.style.opacity = prevOpacity;
-      element.style.pointerEvents = prevPointerEvents;
+      restore();
       rejectFinished(error);
     }
   })();
 
-  return { finished, reset };
+  return handle;
 };
