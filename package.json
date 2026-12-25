@@ -28,6 +28,13 @@
     },
     "./package.json": "./package.json"
   },
+  "typesVersions": {
+    "*": {
+      "vanilla": [
+        "./dist/vanilla.d.ts"
+      ]
+    }
+  },
   "unpkg": "./dist/domolition.global.js",
   "jsdelivr": "./dist/domolition.global.js",
   "sideEffects": false,
