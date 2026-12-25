@@ -46,6 +46,7 @@
     "dev": "tsup --watch",
     "typecheck": "tsc --noEmit && tsc -p e2e",
     "test": "npm run build && playwright test --project=chromium",
+    "check:package": "node scripts/check-package.mjs",
     "prepublishOnly": "npm run build"
   },
   "keywords": [
