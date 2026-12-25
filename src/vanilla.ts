@@ -59,24 +59,67 @@ export const prefersReducedMotion = () =>
   typeof window.matchMedia === 'function' &&
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/** The element around this one. Also out of slots and shadow roots: dialog components keep their <dialog> in there. */
+const parentOf = (node: Element): Element | null => {
+  const root = node.getRootNode();
+  return node.assignedSlot ?? node.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+};
+
+/** True when a transform rotates or skews, and not only moves and scales. */
+const isTurned = ({ m12, m13, m21, m23 }: DOMMatrix) => [m12, m13, m21, m23].some((value) => Math.abs(value) > 1e-6);
+
+/** True when the `rotate` property is used. Older browsers don't have it. */
+const hasRotate = ({ rotate }: CSSStyleDeclaration) => !!rotate && rotate !== 'none';
+
 /**
- * Style overrides for the copy we take the picture of. It has to sit at the top
- * left of its own picture, so anything that moves the element around the page
- * (margin, offsets, translation) is dropped, or it would slide out of frame.
- * Rotation and scale stay: they are part of how the element looks.
+ * How to take the picture: its size on screen, and style overrides for the copy
+ * we take it of. The copy has to sit at the top left of its own picture, so anything
+ * that moves the element around the page (margin, offsets, translation) is dropped,
+ * or it would slide out of frame. Rotation stays: it is part of how the element looks.
  */
-const captureStyle = (element: HTMLElement): Partial<CSSStyleDeclaration> => {
-  const { position, transform } = getComputedStyle(element);
-  const style: Partial<CSSStyleDeclaration> = { margin: '0', inset: 'auto', translate: 'none' };
+const measure = (element: HTMLElement) => {
+  const { offsetWidth, offsetHeight } = element;
+  const own = getComputedStyle(element);
+  const matrix = new DOMMatrix(own.transform);
+  matrix.m41 = 0;
+  matrix.m42 = 0;
+  const style: Partial<CSSStyleDeclaration> = {
+    margin: '0',
+    inset: 'auto',
+    translate: 'none',
+    // html-to-image would set these to the size of the picture, which includes the padding.
+    width: own.width,
+    height: own.height,
+  };
   // Still positioned, so absolutely positioned children keep their anchor.
-  if (position !== 'static') style.position = 'relative';
-  if (transform !== 'none') {
-    const matrix = new DOMMatrix(transform);
-    matrix.m41 = 0;
-    matrix.m42 = 0;
-    style.transform = matrix.toString();
+  if (own.position !== 'static') style.position = 'relative';
+
+  // Inside something rotated or skewed, there is no telling how far the element is scaled.
+  let isScaleKnown = !hasRotate(own);
+  for (let node = parentOf(element); node && isScaleKnown; node = parentOf(node)) {
+    const around = getComputedStyle(node);
+    isScaleKnown = !hasRotate(around) && !isTurned(new DOMMatrix(around.transform));
   }
-  return style;
+  let scaleX = 1;
+  let scaleY = 1;
+  if (isScaleKnown) {
+    // The picture is taken at the size on screen, so the copy itself isn't scaled or zoomed.
+    style.scale = 'none';
+    style.zoom = '1';
+    if (!isTurned(matrix)) {
+      // Mirroring stays.
+      matrix.m11 = matrix.m11 < 0 ? -1 : 1;
+      matrix.m22 = matrix.m22 < 0 ? -1 : 1;
+    }
+    const { width, height } = element.getBoundingClientRect();
+    // Layout sizes are rounded, so a difference of less than a pixel isn't a scale.
+    const ratio = (shown: number, laidOut: number) => (Math.abs(shown - laidOut) < 1 ? 1 : shown / laidOut);
+    const { m11, m12, m21, m22 } = matrix;
+    scaleX = ratio(width, Math.abs(m11) * offsetWidth + Math.abs(m21) * offsetHeight);
+    scaleY = ratio(height, Math.abs(m12) * offsetWidth + Math.abs(m22) * offsetHeight);
+  }
+  if (own.transform !== 'none') style.transform = matrix.toString();
+  return { style, width: offsetWidth * scaleX, height: offsetHeight * scaleY };
 };
 
 /**
@@ -86,13 +129,9 @@ const captureStyle = (element: HTMLElement): Partial<CSSStyleDeclaration> => {
  */
 const isInTopLayer = (element: HTMLElement) => {
   if (!window.CSS?.supports?.('selector(:popover-open)')) return false;
-  let node: Element | null = element;
   // Stops at <body>: the canvas goes in there, so a fullscreen page holds it already.
-  while (node && node !== document.body) {
+  for (let node: Element | null = element; node && node !== document.body; node = parentOf(node)) {
     if (node.matches(':modal, :popover-open, :fullscreen')) return true;
-    // Also out of slots and shadow roots: dialog components keep their <dialog> in there.
-    const root = node.getRootNode();
-    node = node.assignedSlot ?? node.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
   }
   return false;
 };
@@ -254,9 +293,14 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
     try {
       // 1. Capture: take a high-fidelity picture of the element.
       const dpr = window.devicePixelRatio || 1;
+      const picture = measure(element);
       const sourceCanvas = await toCanvas(element, {
         pixelRatio: dpr,
-        style: captureStyle(element),
+        width: element.offsetWidth,
+        height: element.offsetHeight,
+        canvasWidth: picture.width,
+        canvasHeight: picture.height,
+        style: picture.style,
         // Images are remembered by address. Without this the part after `?` is left out,
         // and `/avatar?id=2` is drawn as `/avatar?id=1`.
         includeQueryParams: true,
@@ -270,8 +314,7 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
 
       // 2. The swap: hide the real element but keep it in the layout.
       const rect = element.getBoundingClientRect();
-      const width = element.offsetWidth;
-      const height = element.offsetHeight;
+      const { width, height } = measure(element);
       const canvasWidth = window.innerWidth;
       const canvasHeight = window.innerHeight;
 

@@ -1,4 +1,4 @@
-import { css, expect, expectPaintedAt, IMAGE_COLOR, imageIn, shatter, test, type Color } from './helpers';
+import { css, expect, expectPaintedAt, expectSameLook, IMAGE_COLOR, imageIn, shatter, test, type Color } from './helpers';
 
 const TEAL: Color = [0, 128, 128];
 const RED: Color = [200, 0, 0];
@@ -106,4 +106,45 @@ test("the element's own transition doesn't fade it out under the effect", async 
   await run.reset();
   expect(await target.getAttribute('style')).toBeFalsy();
   await expect(target).toHaveCSS('transition-duration', '5s');
+});
+
+// Straight edges on whole pixels, so the picture can be compared to the pixel. A blurred edge would show too.
+const card = (style = '') => `
+  <div id="target" style="width: 160px; height: 160px; background: ${css(TEAL)}; ${style}">
+    <div style="width: 40px; height: 40px; background: ${css(RED)}"></div>
+    <div style="width: 40px; height: 40px; margin: 80px 0 0 120px; background: ${css(BLUE)}"></div>
+  </div>`;
+
+const scales: Record<string, [parent: string, own?: string]> = {
+  'inside something with transform: scale(0.5)': ['transform: scale(0.5)'],
+  'inside something with transform: scale(2)': ['transform: scale(2)'],
+  'inside something scaled differently each way': ['transform: scale(2, 0.5)'],
+  'inside something with the scale property': ['scale: 0.5'],
+  'inside something with zoom: 0.5': ['zoom: 0.5'],
+  'inside something with zoom: 2': ['zoom: 2'],
+  'with its own scale': ['', 'transform: scale(1.5) translate(20px, 20px)'],
+  'with its own scale property': ['', 'scale: 0.5'],
+  'with its own zoom': ['', 'zoom: 2'],
+  'that is mirrored': ['', 'transform: scaleX(-1)'],
+  'with its own scale, inside something scaled': ['transform: scale(2)', 'transform: scale(0.5)'],
+  // A quarter turn, so the edges stay straight.
+  'with its own rotation': ['', 'transform: rotate(90deg)'],
+  'with its own rotation, inside something scaled': ['transform: scale(0.5)', 'transform: rotate(90deg)'],
+};
+
+for (const [name, [parent, own]] of Object.entries(scales)) {
+  test(`looks the same as on screen: an element ${name}`, async ({ render, page }) => {
+    const target = await render(`<div style="padding: 40px; width: 160px; transform-origin: 0 0; ${parent}">${card(own)}</div>`);
+    await expectSameLook(page, target);
+  });
+}
+
+test('draws an inline element', async ({ render }) => {
+  const target = await render(`
+    <div style="font: 40px monospace">
+      <span id="target" style="background: ${css(TEAL)}; color: transparent">Goodbye</span>
+    </div>`);
+  const box = await target.boundingBox();
+  const run = await shatter(target, { shardCount: 4 });
+  await expectPaintedAt(run, TEAL, box);
 });

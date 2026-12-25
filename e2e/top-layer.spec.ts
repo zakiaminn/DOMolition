@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { differentPixels, expect, freezeWithoutCracks, shatter, test } from './helpers';
+import { differentPixels, expect, expectSameLook, freezeWithoutCracks, shatter, test } from './helpers';
 
 const card = (attributes = 'id="target"') => `
   <div ${attributes} style="width: 200px; height: 120px; background: teal">
@@ -17,17 +17,6 @@ const openFullscreen = async (page: Page) => {
   await page.locator('#box').evaluate((box) => addEventListener('click', () => void box.requestFullscreen(), { once: true }));
   await page.mouse.click(5, 5);
   await page.waitForFunction(() => document.fullscreenElement);
-};
-
-// Plays the effect and checks that the page looks the same as before. That means the picture is
-// exactly over the hidden element, with nothing on top of it.
-const expectSameLook = async (page: Page, target: Locator) => {
-  await freezeWithoutCracks(page);
-  const before = await page.screenshot();
-  const run = await shatter(target);
-  await run.canvas();
-  await expect(target).toHaveCSS('opacity', '0');
-  expect(await differentPixels(page, before, await page.screenshot())).toBe(0);
 };
 
 // The popovers are "auto" ones, so these also show that the effect doesn't close them.

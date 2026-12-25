@@ -173,6 +173,19 @@ export const differentPixels = (page: Page, before: Buffer, after: Buffer) =>
     [before.toString('base64'), after.toString('base64')]
   );
 
+/**
+ * Plays the effect and checks that the page looks the same as before. That means the picture is
+ * exactly over the hidden element, with nothing on top of it.
+ */
+export const expectSameLook = async (page: Page, target: Locator) => {
+  await freezeWithoutCracks(page);
+  const before = await page.screenshot();
+  const run = await shatter(target);
+  await run.canvas();
+  await expect(target).toHaveCSS('opacity', '0');
+  expect(await differentPixels(page, before, await page.screenshot())).toBe(0);
+};
+
 type Fixtures = {
   /** Puts HTML on the page, waits for its images, and returns the element with id "target". */
   render: (html: string) => Promise<Locator>;
