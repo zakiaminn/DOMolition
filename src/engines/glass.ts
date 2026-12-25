@@ -59,6 +59,20 @@ export const drawGlassCracks = (
 ) => {
   const { voronoi, actualCount } = buildVoronoi(width, height, shardCount);
   ctx.save();
+
+  // The shaded side of each crack, so they show on white too. A touch wider than
+  // the white line, or cracks running along the offset would vanish on light grey.
+  // Inner cracks only: a dark outline would box in elements with round corners.
+  ctx.save();
+  ctx.translate(startX + 0.6, startY + 0.6);
+  ctx.strokeStyle = 'rgba(15, 25, 45, 0.35)';
+  ctx.lineWidth = 2.25;
+  ctx.beginPath();
+  voronoi.render(ctx);
+  ctx.stroke();
+  ctx.restore();
+
+  // The lit side.
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
