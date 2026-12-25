@@ -20,6 +20,11 @@ const GLOW_FADE_TICKS = 24;
 const GONE_TICKS = 48; // the halves have parted and are on their way down
 const STILL_TICKS = 20; // both halves still for this long: it's over
 
+// The halves turn as they fall. With too little room below, their ends would push off
+// the floor and throw them up, so there they turn less.
+const TURN_ROOM = 0.2; // room for a full turn, as a share of the element's width
+const LEAST_TURN = 0.15;
+
 // Big halves can teeter on a corner for seconds. Once both are down, time eases up to
 // this many times faster while they barely move. A real fall still runs at normal speed.
 const DOWN_RATE = 3;
@@ -73,7 +78,17 @@ export const createSliceEngine = ({
   // half that is still tipping over. `settle` below looks at the corners instead.
   const engine = Matter.Engine.create({ enableSleeping: false });
   engine.gravity.y = 0;
-  addBounds(engine, canvasWidth, canvasHeight);
+  const room = canvasHeight - (startY + height);
+  const turn = clamp(room / (width * TURN_ROOM), LEAST_TURN, 1);
+  // An element that reaches below the screen drops out of view. A floor would throw it up,
+  // and between walls it could get stuck. Less than a pixel is only touching.
+  const hasFloor = room > -1;
+  if (hasFloor) {
+    addBounds(engine, canvasWidth, canvasHeight);
+    // The same goes for a side it sticks out of: that wall would push it away.
+    const across = { min: { x: startX + 1, y: 0 }, max: { x: startX + width - 1, y: 0 } };
+    Matter.Composite.remove(engine.world, Matter.Query.region(engine.world.bodies, across));
+  }
 
   // A diagonal-ish cut through somewhere near the middle.
   const angle = ((12 + Math.random() * 20) * Math.PI) / 180 * (Math.random() < 0.5 ? -1 : 1);
@@ -115,7 +130,7 @@ export const createSliceEngine = ({
 
   const isTouching = (half: Matter.Body) =>
     engine.pairs.list.some((p: Matter.Pair) => p.isActive && (p.bodyA === half || p.bodyB === half));
-  const isOnFloor = (half: Matter.Body) => half.bounds.max.y > canvasHeight - 1;
+  const isOnFloor = (half: Matter.Body) => hasFloor && half.bounds.max.y > canvasHeight - 1;
   const cornerSpeed = ({ bounds, speed, angularSpeed }: Matter.Body) =>
     speed + (angularSpeed * Math.hypot(bounds.max.x - bounds.min.x, bounds.max.y - bounds.min.y)) / 2;
 
@@ -167,7 +182,7 @@ export const createSliceEngine = ({
         engine.gravity.y = 1;
         for (const half of halves) {
           const isUpper = half.position.y < cutMidY;
-          Matter.Body.setAngularVelocity(half, (isUpper ? 1 : -1) * Math.sign(dir.x || 1) * (0.01 + Math.random() * 0.02));
+          Matter.Body.setAngularVelocity(half, (isUpper ? 1 : -1) * Math.sign(dir.x || 1) * (0.01 + Math.random() * 0.02) * turn);
         }
       }
       const substeps = Math.ceil(rate);
