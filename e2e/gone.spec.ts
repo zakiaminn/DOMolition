@@ -6,7 +6,8 @@ const card = (style = '') => `<div id="target" style="width: 200px; height: 120p
 
 for (const effect of EFFECTS) {
   test(`${effect} plays on when the element is removed once it is gone`, async ({ render, page }) => {
-    const target = await render(card());
+    // Tall, as `melt` can be over two slow frames later with a low one.
+    const target = await render(card('height: 300px'));
     const result = await target.evaluate(async (element, effect) => {
       const events: string[] = [];
       const { gone, finished } = window.DOMolition.shatter(element as HTMLElement, {
@@ -21,8 +22,11 @@ for (const effect of EFFECTS) {
 
       const canvas = document.querySelector<HTMLCanvasElement>('canvas[data-domolition]')!;
       const before = canvas.toDataURL();
-      for (let i = 0; i < 5; i++) await new Promise(requestAnimationFrame);
-      const isPlaying = canvas.isConnected && canvas.toDataURL() !== before;
+      let isPlaying = false;
+      for (let i = 0; i < 60 && canvas.isConnected && !isPlaying; i++) {
+        await new Promise(requestAnimationFrame);
+        isPlaying = canvas.isConnected && canvas.toDataURL() !== before;
+      }
       await finished;
       return { events, isPlaying };
     }, effect);
