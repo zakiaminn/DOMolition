@@ -1,5 +1,6 @@
 // Installs the packed package in an empty folder, the way a user gets it, and
-// checks that both entries load and that TypeScript finds their types.
+// checks that both entries load, that TypeScript finds their types, and that the
+// script build has the licence notices of the packages inside it.
 // Checks what is in dist/, so build first.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -43,6 +44,16 @@ try {
     check(`dist/index.${format} starts with "use client"`, () => {
       const [first] = readFileSync(join(dir, `node_modules/domolition/dist/index.${format}`), 'utf8').split('\n');
       if (first !== '"use client";') throw new Error(`It starts with: ${first}`);
+    });
+  }
+
+  const script = readFileSync(join(dir, 'node_modules/domolition/dist/domolition.global.js'), 'utf8');
+  for (const name of ['html-to-image', 'd3-delaunay', 'delaunator', 'matter-js']) {
+    check(`dist/domolition.global.js has the notice of ${name}`, () => {
+      const licence = readFileSync(join(root, `node_modules/${name}/LICENSE`), 'utf8');
+      for (const line of licence.match(/^Copyright.*/gm)) {
+        if (!script.includes(line)) throw new Error(`Missing: ${line}`);
+      }
     });
   }
 
