@@ -1,19 +1,21 @@
 import { readFileSync } from 'node:fs';
 import { defineConfig, type Options } from 'tsup';
 
+// Licences ask for their notice in every copy, so a file that carries a package's
+// code ends with its notice.
+const noticesOf = (...names: string[]) => {
+  const notices = names.map((name) => `${name}\n\n${readFileSync(`node_modules/${name}/LICENSE`, 'utf8').trim()}`);
+  return { js: `/*! Includes code from:\n\n${notices.join('\n\n')}\n*/` };
+};
+
 // d3-delaunay and the packages it uses are published as ES modules only, which
 // Node before 20.19 / 22.12 can't require(). So the CommonJS files carry their
 // own copy, while the ESM files keep importing the package.
-// The ISC licence of the first two asks for its notice in every copy. The third,
-// robust-predicates, is public domain and doesn't.
-const notices = ['d3-delaunay', 'delaunator']
-  .map((name) => `${name}\n\n${readFileSync(`node_modules/${name}/LICENSE`, 'utf8').trim()}`)
-  .join('\n\n');
-
+// One of those packages, robust-predicates, is public domain and needs no notice.
 const commonJs: Options = {
   format: ['cjs'],
   noExternal: ['d3-delaunay'],
-  footer: { js: `/*! Includes code from:\n\n${notices}\n*/` },
+  footer: noticesOf('d3-delaunay', 'delaunator'),
 };
 const esm: Options = { format: ['esm'] };
 
@@ -48,5 +50,7 @@ export default defineConfig([
     noExternal: [/.*/],
     minify: true,
     target: 'es2019',
+    // matter-js is in here too, but its code already comes with its full notice.
+    footer: noticesOf('html-to-image', 'd3-delaunay', 'delaunator'),
   },
 ]);
