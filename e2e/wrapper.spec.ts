@@ -25,12 +25,15 @@ const calls = (page: Page) => page.evaluate(() => window.calls);
 const canvasesEver = (page: Page) => page.evaluate(() => window.canvases);
 const canvas = (page: Page) => page.locator('canvas[data-domolition]');
 
-/** Whether the pieces are still moving. */
+/** Whether the pieces are still moving. Some effects start so gently that the first frames look the same. */
 const isPlaying = (page: Page) =>
   canvas(page).evaluate(async (canvas) => {
     const before = (canvas as HTMLCanvasElement).toDataURL();
-    for (let i = 0; i < 5; i++) await new Promise(requestAnimationFrame);
-    return canvas.isConnected && (canvas as HTMLCanvasElement).toDataURL() !== before;
+    for (let i = 0; i < 60 && canvas.isConnected; i++) {
+      await new Promise(requestAnimationFrame);
+      if (canvas.isConnected && (canvas as HTMLCanvasElement).toDataURL() !== before) return true;
+    }
+    return false;
   });
 
 for (const strict of [false, true]) {
@@ -44,6 +47,12 @@ for (const strict of [false, true]) {
       await expect(canvas(page)).toHaveCount(0, { timeout: 20_000 });
       // It was unmounted by the time the effect finished, so no onShatterComplete.
       expect(await calls(page)).toEqual(['onGone']);
+      expect(await canvasesEver(page)).toBe(1);
+    });
+
+    test('a trigger as soon as the wrapper is on the page plays one effect', async ({ page }) => {
+      await renderApp(page, { strict, triggerAtOnce: true, clearRubbleAfter: 50 });
+      await expect.poll(() => calls(page)).toEqual(['onGone']);
       expect(await canvasesEver(page)).toBe(1);
     });
 

@@ -107,8 +107,13 @@ export const RageQuitWrapper = forwardRef<RageQuitRef, RageQuitWrapperProps>(
     // Hook up the imperative handle so the parent component can drive the effect
     useImperativeHandle(ref, () => ({ triggerShatter, reset }));
 
-    // Keep local state in sync with the declarative prop, in both directions
+    // Keep local state in sync with the declarative prop, in both directions. Only when it
+    // changes: `run` starts out right, and this first runs a moment after the wrapper is on
+    // the page, so it would call off a triggerShatter() from just before.
+    const syncedWith = useRef(isShattered);
     useEffect(() => {
+      if (syncedWith.current === isShattered) return;
+      syncedWith.current = isShattered;
       if (isShattered) triggerShatter();
       else reset();
     }, [isShattered]);
