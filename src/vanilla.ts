@@ -124,6 +124,49 @@ const measure = (element: HTMLElement) => {
   return { style, width, height, isEmpty: width < 1 || height < 1 };
 };
 
+let scrollCopies = 0;
+
+/**
+ * Makes the copy of a scrolled element start where the element is scrolled to.
+ * Nothing can scroll a picture, but browsers go to a snap point by themselves. So the
+ * copy gets one: a box as big as the part in view, where that part is.
+ *
+ * html-to-image copies every element with its own `cloneNode()`, then adds the styles
+ * and children. This steps in for that one call, which follows before the page gets a turn.
+ */
+const keepScroll = (node: Node) => {
+  if (!(node instanceof HTMLElement)) return;
+  const { scrollLeft, scrollTop, clientWidth, clientHeight, offsetWidth, offsetHeight } = node;
+  const own = getComputedStyle(node);
+  const isScrolled = scrollLeft !== 0 || scrollTop !== 0;
+  if (!isScrolled && !/auto|scroll/.test(own.overflow)) return;
+  const barWidth = offsetWidth - clientWidth - parseFloat(own.borderLeftWidth) - parseFloat(own.borderRightWidth);
+  const barHeight = offsetHeight - clientHeight - parseFloat(own.borderTopWidth) - parseFloat(own.borderBottomWidth);
+
+  node.cloneNode = (deep) => {
+    Reflect.deleteProperty(node, 'cloneNode');
+    const copy = node.cloneNode(deep) as HTMLElement;
+    const id = (copy.dataset.domolitionScroll = String(scrollCopies++));
+    // The copied width can leave out the scrollbar. And if there is none, the picture could still draw one.
+    const rules =
+      barWidth >= 1 || barHeight >= 1
+        ? ['box-sizing: border-box', `width: ${offsetWidth}px`, `height: ${offsetHeight}px`]
+        : ['overflow: hidden'];
+    if (isScrolled) {
+      rules.push('scroll-snap-type: both mandatory', 'scroll-padding: 0', 'scroll-behavior: auto');
+      if (own.position === 'static') rules.push('position: relative', 'inset: auto');
+      const view = document.createElement('div');
+      view.style.cssText = `position: absolute; left: ${scrollLeft}px; top: ${scrollTop}px; width: ${clientWidth}px; height: ${clientHeight}px; scroll-snap-align: start !important`;
+      copy.append(view);
+    }
+    const style = document.createElement('style');
+    style.textContent = `[data-domolition-scroll="${id}"] { ${rules.join(' !important; ')} !important }
+      [data-domolition-scroll] * { scroll-snap-align: none !important }`;
+    copy.append(style);
+    return copy;
+  };
+};
+
 /**
  * True when the element is in the browser's top layer: inside an open modal dialog,
  * popover or fullscreen element, or one itself. Those are above any z-index.
@@ -303,7 +346,13 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
       const dpr = window.devicePixelRatio || 1;
       const picture = measure(element);
       if (picture.isEmpty) return finishWithoutEffect();
+      keepScroll(element);
       const sourceCanvas = await toCanvas(element, {
+        // Called for everything inside the element, right before it is copied.
+        filter: (node) => {
+          keepScroll(node);
+          return true;
+        },
         pixelRatio: dpr,
         width: element.offsetWidth,
         height: element.offsetHeight,
