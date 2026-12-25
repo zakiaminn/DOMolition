@@ -221,6 +221,8 @@ The element keeps its place in the layout while hidden, so nothing jumps. Call `
 
 Calling `shatter()` again on the same element before `reset()` (a double click, say) returns the handle that is already running instead of starting a second effect. The new `onComplete` is still called, but the other options are ignored: `reset()` first to play a different effect.
 
+If the element is inside an open modal `<dialog>`, popover or fullscreen element, the effect plays in front of it and `zIndex` isn't used, because browsers show those above any z-index. Destroying a dialog itself doesn't close it, so call its `close()` when the effect is over.
+
 Images the browser won't let the page read (from another site without CORS headers) or that fail to load are left blank in the effect. Everything else plays as normal.
 
 ## How it works

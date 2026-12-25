@@ -20,7 +20,11 @@ export interface ShatterConfig {
    * Handy for "delete" flows. By default the rubble stays until `reset()`.
    */
   clearRubbleAfter?: number;
-  /** z-index of the full-screen effect canvas. Default 2147483000 (above nearly everything). */
+  /**
+   * z-index of the full-screen effect canvas. Default 2147483000 (above nearly everything).
+   * Not used for an element in an open modal dialog, popover or fullscreen element:
+   * the browser shows those above any z-index, so the effect plays in front of them.
+   */
   zIndex?: number;
   /**
    * How to treat the user's `prefers-reduced-motion` setting.
@@ -73,6 +77,40 @@ const captureStyle = (element: HTMLElement): Partial<CSSStyleDeclaration> => {
     style.transform = matrix.toString();
   }
   return style;
+};
+
+/**
+ * True when the element is in the browser's top layer: inside an open modal dialog,
+ * popover or fullscreen element, or one itself. Those are above any z-index.
+ * False when the browser has no popovers, as the canvas can't get up there then.
+ */
+const isInTopLayer = (element: HTMLElement) => {
+  if (!window.CSS?.supports?.('selector(:popover-open)')) return false;
+  let node: Element | null = element;
+  // Stops at <body>: the canvas goes in there, so a fullscreen page holds it already.
+  while (node && node !== document.body) {
+    if (node.matches(':modal, :popover-open, :fullscreen')) return true;
+    // Also out of slots and shadow roots: dialog components keep their <dialog> in there.
+    const root = node.getRootNode();
+    node = node.assignedSlot ?? node.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+  }
+  return false;
+};
+
+let noBackdrop: CSSStyleSheet | undefined;
+
+/** Puts the canvas in the top layer, in front of everything that is open. */
+const showInTopLayer = (canvas: HTMLCanvasElement) => {
+  // A page's own `::backdrop` styles would show behind the canvas too, over the dialog.
+  // Inline styles can't change that.
+  if (!noBackdrop) {
+    noBackdrop = new CSSStyleSheet();
+    noBackdrop.replaceSync('canvas[data-domolition]::backdrop { display: none !important }');
+  }
+  if (!document.adoptedStyleSheets.includes(noBackdrop)) document.adoptedStyleSheets.push(noBackdrop);
+  // Manual, so it doesn't close other popovers and Escape doesn't close it.
+  canvas.popover = 'manual';
+  canvas.showPopover();
 };
 
 /**
@@ -236,7 +274,10 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
       canvas = document.createElement('canvas');
       canvas.setAttribute('aria-hidden', 'true');
       canvas.dataset.domolition = effect;
+      const inTopLayer = isInTopLayer(element);
       Object.assign(canvas.style, {
+        // Popovers come with a border, padding, a background and more, which would move the picture.
+        ...(inTopLayer && { all: 'initial' }),
         position: 'fixed',
         top: '0',
         left: '0',
@@ -252,6 +293,7 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
       if (!ctx) throw new Error('DOMolition: 2D canvas context unavailable');
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       document.body.appendChild(canvas);
+      if (inTopLayer) showInTopLayer(canvas);
       hideElement();
 
       // 3. Simulation: hand the bitmap to the chosen engine.

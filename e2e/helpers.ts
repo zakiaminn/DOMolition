@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createServer, type RequestListener } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import { test as base, expect, type Locator } from '@playwright/test';
+import { test as base, expect, type Locator, type Page } from '@playwright/test';
 import type * as DOMolition from '../src/vanilla';
 
 declare global {
@@ -130,6 +130,44 @@ export const expectPaintedAt = async (run: Run, color: Color, box: Box | null) =
   }
   expect(painted!.filled, `${css(color)} should fill its box`).toBeGreaterThan(0.75);
 };
+
+/**
+ * Makes `glass` stop at its first frame and leave out the cracks: a copy of the
+ * element, in the same place. If it is in front, the page looks as if nothing happened.
+ */
+export const freezeWithoutCracks = (page: Page) =>
+  page.evaluate(() => {
+    const next = window.requestAnimationFrame;
+    window.requestAnimationFrame = (callback) => (document.querySelector('canvas[data-domolition]') ? 0 : next(callback));
+    CanvasRenderingContext2D.prototype.stroke = () => {};
+  });
+
+/** How many pixels differ between two screenshots, apart from rounding. */
+export const differentPixels = (page: Page, before: Buffer, after: Buffer) =>
+  page.evaluate(
+    async (screenshots) => {
+      const [a, b] = await Promise.all(
+        screenshots.map(async (base64) => {
+          const image = new Image();
+          image.src = `data:image/png;base64,${base64}`;
+          await image.decode();
+          const canvas = document.createElement('canvas');
+          canvas.width = image.width;
+          canvas.height = image.height;
+          const ctx = canvas.getContext('2d')!;
+          ctx.drawImage(image, 0, 0);
+          return ctx.getImageData(0, 0, image.width, image.height).data;
+        })
+      );
+      if (a.length !== b.length) throw new Error('The screenshots are not the same size');
+      let count = 0;
+      for (let i = 0; i < a.length; i += 4) {
+        if ([0, 1, 2].some((channel) => Math.abs(a[i + channel] - b[i + channel]) > 8)) count++;
+      }
+      return count;
+    },
+    [before.toString('base64'), after.toString('base64')]
+  );
 
 type Fixtures = {
   /** Puts HTML on the page, waits for its images, and returns the element with id "target". */
