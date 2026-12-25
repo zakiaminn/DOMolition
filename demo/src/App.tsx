@@ -222,7 +222,10 @@ const ref = useRef(null);
         <pre className="mono">{`import { shatter } from 'domolition/vanilla';
 
 const card = document.querySelector('#card');
-const boom = shatter(card, { effect: '${effect}' });
+const boom = shatter(card, {
+  effect: '${effect}',
+  clearRubbleAfter: 800, // sweep up any rubble
+});
 
 await boom.finished;
 card.remove();   // or boom.reset() to undo`}</pre>
