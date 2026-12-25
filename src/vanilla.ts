@@ -111,10 +111,11 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
   const join = running.get(element);
   if (join) return join(onComplete);
 
-  // Remember the inline styles we touch so reset() restores them exactly.
+  // Remember the inline styles and `inert` so reset() restores them exactly.
   const prevOpacity = element.style.opacity;
   const prevPointerEvents = element.style.pointerEvents;
   const prevTransition = element.style.transition;
+  const prevInert = element.inert;
 
   let engine: ShatterEngineInstance | null = null;
   let canvas: HTMLCanvasElement | null = null;
@@ -131,6 +132,8 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
   const hideElement = () => {
     element.style.opacity = '0';
     element.style.pointerEvents = 'none';
+    // Can't be seen, so it shouldn't be focused or read out either.
+    element.inert = true;
   };
 
   const removeCanvas = () => {
@@ -171,6 +174,7 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
     element.style.transition = prevTransition;
     element.style.opacity = prevOpacity;
     element.style.pointerEvents = prevPointerEvents;
+    element.inert = prevInert;
   };
 
   const reset = () => {
