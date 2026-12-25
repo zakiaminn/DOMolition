@@ -77,15 +77,33 @@ const isTurned = ({ m12, m13, m21, m23 }: DOMMatrix) => [m12, m13, m21, m23].som
 /** True when the `rotate` property is used. Older browsers don't have it. */
 const hasRotate = ({ rotate }: CSSStyleDeclaration) => !!rotate && rotate !== 'none';
 
+/** What `shatter()` can destroy: an HTML element, or a whole `<svg>`. */
+type Target = HTMLElement | SVGSVGElement;
+
+/** True for a shape in an SVG, or an `<svg>` in another one. These have no box of their own on the page. */
+const isInsideSvg = ({ parentElement: parent }: Element) =>
+  parent instanceof SVGElement && !(parent instanceof SVGForeignObjectElement);
+
+/** The size in the layout. An `<svg>` has no `offsetWidth`, but no scrollbars either. */
+const layoutSize = (element: Target, own: CSSStyleDeclaration) => {
+  if (!(element instanceof SVGElement)) return [element.offsetWidth, element.offsetHeight];
+  if (!element.getClientRects().length) return [0, 0];
+  const { borderLeftWidth, borderRightWidth, borderTopWidth, borderBottomWidth } = own;
+  return [
+    element.clientWidth + parseFloat(borderLeftWidth) + parseFloat(borderRightWidth),
+    element.clientHeight + parseFloat(borderTopWidth) + parseFloat(borderBottomWidth),
+  ];
+};
+
 /**
  * How to take the picture: its size on screen, and style overrides for the copy
  * we take it of. The copy has to sit at the top left of its own picture, so anything
  * that moves the element around the page (margin, offsets, translation) is dropped,
  * or it would slide out of frame. Rotation stays: it is part of how the element looks.
  */
-const measure = (element: HTMLElement) => {
-  const { offsetWidth, offsetHeight } = element;
+const measure = (element: Target) => {
   const own = getComputedStyle(element);
+  const [offsetWidth, offsetHeight] = layoutSize(element, own);
   const matrix = new DOMMatrix(own.transform);
   matrix.m41 = 0;
   matrix.m42 = 0;
@@ -99,6 +117,8 @@ const measure = (element: HTMLElement) => {
   };
   // Still positioned, so absolutely positioned children keep their anchor.
   if (own.position !== 'static') style.position = 'relative';
+  // Or it would stand on a line of text, with room above it.
+  if (element instanceof SVGElement) style.display = 'block';
 
   // Inside something rotated or skewed, there is no telling how far the element is scaled.
   let isScaleKnown = !hasRotate(own);
@@ -127,7 +147,7 @@ const measure = (element: HTMLElement) => {
   if (own.transform !== 'none') style.transform = matrix.toString();
   const width = offsetWidth * scaleX;
   const height = offsetHeight * scaleY;
-  return { style, width, height, isEmpty: width < 1 || height < 1 };
+  return { style, offsetWidth, offsetHeight, width, height, isEmpty: width < 1 || height < 1 };
 };
 
 /**
@@ -139,9 +159,11 @@ const measure = (element: HTMLElement) => {
  */
 const onCopy = <T extends Element>(node: T, caught: Element[], change: (copy: T) => void) => {
   caught.push(node);
+  // The browser's own, or that of an earlier `onCopy`.
+  const clone = node.cloneNode;
   node.cloneNode = (deep) => {
     Reflect.deleteProperty(node, 'cloneNode');
-    const copy = node.cloneNode(deep) as T;
+    const copy = clone.call(node, deep) as T;
     change(copy);
     return copy;
   };
@@ -237,12 +259,17 @@ const isSameNumber = (a: string, b: string) => {
   return Math.abs(x - y) <= Math.abs(x) * 1e-5;
 };
 
+/** Told about everything a shape uses by id, such as a symbol or a gradient. */
+type OnUse = (shape: Element, id: string) => void;
+
+/** The ids in a style like `url("#blur") url("#glow")`. */
+const idsIn = (value: string) => [...value.matchAll(/url\("#(.+?)"\)/g)].map(([, id]) => id);
+
 /**
  * Writes what style sheets do to the shapes in an SVG onto the copies of them.
  * html-to-image copies an SVG whole, and only does this for the `<svg>` itself.
  */
-const keepShapeStyles = (svg: SVGSVGElement, copy: SVGSVGElement) => {
-  const copies = copy.querySelectorAll<SVGElement>('*');
+const keepShapeStyles = (shapes: Element[], copies: SVGElement[], onUse: OnUse) => {
   const inherited = new Map<Element, string[]>();
   const inheritedBy = (node: Element, style = getComputedStyle(node)) => {
     let values = inherited.get(node);
@@ -254,13 +281,20 @@ const keepShapeStyles = (svg: SVGSVGElement, copy: SVGSVGElement) => {
     return values;
   };
 
-  svg.querySelectorAll('*').forEach((shape, index) => {
+  shapes.forEach((shape, index) => {
     if (!(shape instanceof SVGElement)) return;
     const style = getComputedStyle(shape);
     const inline = shape.hasAttribute('style') ? shape.style : null;
-    const around = inheritedBy(shape.parentElement!);
+    const around = inheritedBy(shape.parentElement ?? parentOf(shape)!);
     const own = inheritedBy(shape, style);
     const [color] = own;
+    const link = shape instanceof SVGAElement ? '' : (shape as SVGUseElement).href?.baseVal;
+    if (link?.startsWith('#')) onUse(shape, link.slice(1));
+    if (shape instanceof SVGUseElement && shape.hasAttribute('xlink:href')) {
+      // For this older name, html-to-image adds a symbol by itself, in the colours it has on the sheet.
+      copies[index].removeAttribute('xlink:href');
+      copies[index].setAttribute('href', link!);
+    }
 
     // Set on the shape itself, so its copy has it too. Left alone unless a style sheet overrules it:
     // `<use>` can show the shape in another place, where some of these come out differently.
@@ -278,6 +312,7 @@ const keepShapeStyles = (svg: SVGSVGElement, copy: SVGSVGElement) => {
     const keep = (name: string, value: string, usual: string) => {
       const set = inline?.getPropertyValue(name) || shape.getAttribute(name);
       if (set ? !isCopied(name, set, value, usual) : value !== usual) rules += `${name}:${value};`;
+      if (value.includes('url(')) idsIn(value).forEach((id) => onUse(shape, id));
     };
     own.forEach((value, i) => keep(INHERITED[i], value, around[i]));
     for (const usual of [NOT_INHERITED, BY_TAG[shape.localName]]) {
@@ -289,6 +324,7 @@ const keepShapeStyles = (svg: SVGSVGElement, copy: SVGSVGElement) => {
     if (rules) copies[index].style.cssText += rules;
 
     const mask = style.getPropertyValue('mask-image');
+    idsIn(mask).forEach((id) => onUse(shape, id));
     if (mask.startsWith('url("#') && !shape.hasAttribute('mask')) {
       // In a style, html-to-image takes it for the address of an image.
       copies[index].style.removeProperty('mask');
@@ -297,12 +333,89 @@ const keepShapeStyles = (svg: SVGSVGElement, copy: SVGSVGElement) => {
   });
 };
 
+/** True where an extra element without a size changes nothing. In a table it would become a row or a cell. */
+const hasRoom = (node: Element) => {
+  const { display } = getComputedStyle(node);
+  return node.getClientRects().length > 0 && (!display.includes('table') || /cell|caption/.test(display));
+};
+
+/**
+ * Puts what the SVGs in an element use from elsewhere on the page into the copy of that element:
+ * icons from a sheet, or gradients, masks and the like from another SVG.
+ *
+ * Each part is copied once and keeps its id, so nothing that uses it has to change. The parts go
+ * first in the copy: if an id is there twice, browsers use the first, as they do on the page.
+ */
+const keepParts = (element: Element) => {
+  const root = element.getRootNode() as Document | ShadowRoot;
+  const createSvg = () => document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const sheet = createSvg();
+  sheet.style.cssText = 'position: absolute; width: 0; height: 0; overflow: hidden';
+  const added = new Set<Element>();
+  const groups = new Map<Element, SVGSVGElement>();
+  let holder: Element | undefined;
+
+  // Stands in for what is around a part on the page: the styles it takes over from there, and the size of its SVG.
+  const groupIn = (parent: Element) => {
+    let group = groups.get(parent);
+    if (group) return group;
+    group = createSvg();
+    const own = getComputedStyle(parent);
+    const rules = INHERITED.map((name) => `${name}:${own.getPropertyValue(name)}`);
+    const svg = parent.closest('svg');
+    if (svg) {
+      const { width, height } = getComputedStyle(svg);
+      rules.push(`width:${width}`, `height:${height}`);
+      for (const name of ['viewBox', 'preserveAspectRatio']) {
+        if (svg.hasAttribute(name)) group.setAttribute(name, svg.getAttribute(name)!);
+      }
+    }
+    // From a hidden sheet, symbols are drawn but gradients, masks and the like aren't. So it stays hidden.
+    // Except in a hidden <g>: browsers do use what is in there.
+    let isHidden = false;
+    for (let node: Element | null = parent; node && !isHidden; node = parentOf(node)) {
+      isHidden = node.localName !== 'g' && getComputedStyle(node).display === 'none';
+    }
+    if (isHidden) rules.push('display:none');
+    group.style.cssText = rules.join(';');
+    sheet.append(group);
+    groups.set(parent, group);
+    return group;
+  };
+
+  const onUse: OnUse = (shape, id) => {
+    // In a shadow root inside the element. All it can use is in there too.
+    if (shape.getRootNode() !== root) return;
+    const part = root.getElementById(id);
+    if (!(part instanceof SVGElement) || element.contains(part) || part.contains(element)) return;
+    for (let node: Element | null = part; node; node = node.parentElement) if (added.has(node)) return;
+    added.add(part);
+    if (!sheet.parentNode) holder?.prepend(sheet);
+    // Not with `cloneNode()`: another capture can be waiting for that call.
+    const copy = document.importNode(part, true);
+    groupIn(parentOf(part)!).append(copy);
+    keepShapeStyles([part, ...part.querySelectorAll('*')], [copy, ...copy.querySelectorAll<SVGElement>('*')], onUse);
+  };
+
+  /** For everything in the element, right before it is copied. */
+  return (node: Node, caught: Element[]) => {
+    if (!(node instanceof Element)) return;
+    if (!holder && hasRoom(node)) onCopy(node, caught, (copy) => void (holder = copy));
+    if (!(node instanceof SVGSVGElement)) return;
+    onCopy(node, caught, (copy) => {
+      keepShapeStyles([...node.querySelectorAll('*')], [...copy.querySelectorAll<SVGElement>('*')], onUse);
+      const { filter, clipPath } = getComputedStyle(node);
+      idsIn(filter + clipPath).forEach((id) => onUse(node, id));
+    });
+  };
+};
+
 /**
  * True when the element is in the browser's top layer: inside an open modal dialog,
  * popover or fullscreen element, or one itself. Those are above any z-index.
  * False when the browser has no popovers, as the canvas can't get up there then.
  */
-const isInTopLayer = (element: HTMLElement) => {
+const isInTopLayer = (element: Target) => {
   if (!window.CSS?.supports?.('selector(:popover-open)')) return false;
   // Stops at <body>: the canvas goes in there, so a fullscreen page holds it already.
   for (let node: Element | null = element; node && node !== document.body; node = parentOf(node)) {
@@ -331,10 +444,10 @@ const showInTopLayer = (canvas: HTMLCanvasElement) => {
  * Elements that have been shattered and not put back yet. Calling the entry adds
  * another `onComplete` to that run and returns its handle.
  */
-const running = new WeakMap<HTMLElement, (onComplete?: () => void) => ShatterHandle>();
+const running = new WeakMap<Target, (onComplete?: () => void) => ShatterHandle>();
 
 /**
- * Blow up a DOM element. Snapshots it, hides the real one (layout is kept, so
+ * Blow up an HTML element or a whole `<svg>`. Snapshots it, hides the real one (layout is kept, so
  * nothing jumps), and plays the chosen effect on a full-screen canvas overlay.
  *
  * Calling it again on the same element before `reset()` doesn't start a second
@@ -351,7 +464,7 @@ const running = new WeakMap<HTMLElement, (onComplete?: () => void) => ShatterHan
  * card.remove(); // or handle.reset() to bring it back
  * ```
  */
-export const shatter = (element: HTMLElement, config: ShatterConfig = {}): ShatterHandle => {
+export const shatter = (element: Target, config: ShatterConfig = {}): ShatterHandle => {
   const {
     effect = 'glass',
     shardCount = 150,
@@ -372,7 +485,9 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
   const prevOpacity = element.style.opacity;
   const prevPointerEvents = element.style.pointerEvents;
   const prevTransition = element.style.transition;
-  const prevInert = element.inert;
+  const isSvg = element instanceof SVGElement;
+  const prevInert = !isSvg && element.inert;
+  const prevVisibility = element.style.visibility;
 
   let engine: ShatterEngineInstance | null = null;
   let canvas: HTMLCanvasElement | null = null;
@@ -397,8 +512,9 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
     element.style.transition = transition;
     element.style.opacity = '0';
     element.style.pointerEvents = 'none';
-    // Can't be seen, so it shouldn't be focused or read out either.
-    element.inert = true;
+    // Can't be seen, so it shouldn't be focused or read out either. Only HTML has `inert`.
+    if (isSvg) element.style.visibility = 'hidden';
+    else element.inert = true;
   };
 
   const removeCanvas = () => {
@@ -453,7 +569,8 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
     element.style.transition = prevTransition;
     element.style.opacity = prevOpacity;
     element.style.pointerEvents = prevPointerEvents;
-    element.inert = prevInert;
+    if (isSvg) element.style.visibility = prevVisibility;
+    else element.inert = prevInert;
   };
 
   const reset = () => {
@@ -480,11 +597,25 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
     return handle;
   });
 
+  // Leaves the page as we found it.
+  const fail = (error: unknown) => {
+    restore();
+    rejectGone(error);
+    rejectFinished(error);
+  };
+
+  if (isInsideSvg(element)) {
+    fail(new TypeError(`DOMolition: can't destroy a <${element.localName}> inside an <svg>, only the whole <svg>`));
+    return handle;
+  }
+
   // Accessibility: if the user opted out of motion, skip the animation. A short
   // opacity fade (no movement) makes it read as intentional rather than broken.
   // We still report completion so app state stays consistent.
   if (reducedMotion === 'respect' && prefersReducedMotion()) {
-    hideElement(`opacity ${REDUCED_MOTION_FADE_MS}ms ease`);
+    const fade = `opacity ${REDUCED_MOTION_FADE_MS}ms ease`;
+    // `visibility` jumps at the end of its time, so the fade can be seen.
+    hideElement(isSvg ? `${fade}, visibility ${REDUCED_MOTION_FADE_MS}ms` : fade);
     fadeTimer = setTimeout(() => {
       if (!isReset) finish();
     }, REDUCED_MOTION_FADE_MS);
@@ -498,17 +629,19 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
       const picture = measure(element);
       if (picture.isEmpty) return finishWithoutEffect();
       const caught: Element[] = [];
-      keepScroll(element, caught);
-      const sourceCanvas = await toCanvas(element, {
+      const keepSvgs = keepParts(element);
+      const beforeCopy = (node: Node) => {
+        keepScroll(node, caught);
+        keepSvgs(node, caught);
+        return true;
+      };
+      beforeCopy(element);
+      const sourceCanvas = await toCanvas(element as HTMLElement, {
         // Called for everything inside the element, right before it is copied.
-        filter: (node) => {
-          keepScroll(node, caught);
-          if (node instanceof SVGSVGElement) onCopy(node, caught, (copy) => keepShapeStyles(node, copy));
-          return true;
-        },
+        filter: beforeCopy,
         pixelRatio: dpr,
-        width: element.offsetWidth,
-        height: element.offsetHeight,
+        width: picture.offsetWidth,
+        height: picture.offsetHeight,
         canvasWidth: picture.width,
         canvasHeight: picture.height,
         style: picture.style,
@@ -582,11 +715,7 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
       engine.start();
     } catch (error) {
       // Reset while capturing: the element may already belong to a newer call.
-      if (isReset) return;
-      // Leave the page as we found it.
-      restore();
-      rejectGone(error);
-      rejectFinished(error);
+      if (!isReset) fail(error);
     }
   })();
 

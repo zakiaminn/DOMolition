@@ -131,8 +131,9 @@ for (const outcome of ['worked', 'failed', 'was reset'] as const) {
         @keyframes blink { to { opacity: 0 } }
         .moves { fill: orange; animation: blink 100s infinite; transition: all 100s }
       </style>
+      <svg width="0" height="0"><symbol id="icon"><rect class="moves" width="30" height="30"/></symbol></svg>
       <div id="target" style="width: 200px; height: 120px">
-        <svg width="200" height="60">${square(0, 'class="moves"')}<g style="opacity: 0.5">${square(1, 'class="moves" fill="blue"')}</g></svg>
+        <svg width="200" height="60">${square(0, 'class="moves"')}<g style="opacity: 0.5">${square(1, 'class="moves" fill="blue"')}</g><use xlink:href="#icon"/></svg>
         <canvas width="50" height="50"></canvas>
         <img src="${otherSite}/image.svg" width="40" height="40">
       </div>`);
@@ -146,16 +147,16 @@ for (const outcome of ['worked', 'failed', 'was reset'] as const) {
       page.evaluate(async () => {
         // Events of what just started come a frame later.
         await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-        const svg = document.querySelector('#target svg')!;
-        const kept = [svg, ...svg.querySelectorAll('*')].filter((node) => Object.hasOwn(node, 'cloneNode')).length;
-        return { html: svg.outerHTML, kept, animations: document.getAnimations().map(({ startTime }) => startTime) };
+        const svgs = [...document.querySelectorAll('svg')];
+        const kept = [...document.querySelectorAll('*')].filter((node) => Object.hasOwn(node, 'cloneNode')).length;
+        return { html: svgs.map((svg) => svg.outerHTML), kept, animations: document.getAnimations().map(({ startTime }) => startTime) };
       });
     const before = await look();
-    expect(before.animations).toHaveLength(2);
+    expect(before.animations.length).toBeGreaterThanOrEqual(2);
     await page.evaluate(() => {
       const seen: string[] = [];
-      new MutationObserver((records) => seen.push(...records.map(({ type }) => type)))
-        .observe(document.querySelector('#target svg')!, { attributes: true, childList: true, subtree: true });
+      const observer = new MutationObserver((records) => seen.push(...records.map(({ type }) => type)));
+      document.querySelectorAll('svg').forEach((svg) => observer.observe(svg, { attributes: true, childList: true, subtree: true }));
       for (const type of ['animationstart', 'animationcancel', 'transitionrun']) document.addEventListener(type, () => seen.push(type));
       Object.assign(window, { seen });
     });

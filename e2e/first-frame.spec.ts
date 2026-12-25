@@ -2,11 +2,13 @@ import type { DestructionEffect } from '../src/vanilla';
 import { expect, test } from './helpers';
 
 const EFFECTS: DestructionEffect[] = ['grid', 'glass', 'implode', 'collapse', 'slice', 'melt', 'disintegrate'];
-const CARD = '<div id="target" style="width: 400px; height: 240px; margin: 40px; background: teal"></div>';
+const STYLE = 'width: 400px; height: 240px; margin: 40px; background: teal';
+const CARD = `<div id="target" style="${STYLE}"></div>`;
+const SVG = `<svg id="target" style="${STYLE}"></svg>`;
 
-for (const effect of EFFECTS) {
-  test(`${effect} is on the canvas in the first frame without the element`, async ({ render }) => {
-    const target = await render(CARD);
+for (const [effect, name, html] of EFFECTS.flatMap((effect) => [[effect, 'element', CARD], [effect, '<svg>', SVG]] as const)) {
+  test(`${effect} is on the canvas in the first frame without the ${name}`, async ({ render }) => {
+    const target = await render(html);
     const painted = await target.evaluate(async (element, effect) => {
       // How much of the element's place is painted on the canvas, from 0 to 1.
       const look = () => {
@@ -29,7 +31,7 @@ for (const effect of EFFECTS) {
         requestAnimationFrame(watch);
       });
 
-      const { finished } = window.DOMolition.shatter(element as HTMLElement, { effect });
+      const { finished } = window.DOMolition.shatter(element as HTMLElement | SVGSVGElement, { effect });
       // Rejects with the real reason if the capture fails.
       return Promise.race([firstFrame, finished.then(() => 'finished without a frame')]);
     }, effect);
