@@ -148,22 +148,33 @@ const broken = shatter(card, {
   clearRubbleAfter: 800,
 });
 
-await broken.finished;
-card.remove(); // or broken.reset() to put it back`}</pre>
+await broken.gone; // broken up, within about a second
+card.remove(); // the pieces keep falling`}</pre>
       </div>
       <div>
         <h3>React</h3>
-        <pre tabIndex={0} aria-label="Code for React">{`import { RageQuitWrapper } from 'domolition';
+        <pre tabIndex={0} aria-label="Code for React">{`import { useRef, useState } from 'react';
+import { RageQuitWrapper } from 'domolition';
 
-const card = useRef(null);
+export const Card = () => {
+  const card = useRef(null);
+  const [isGone, setIsGone] = useState(false);
+  if (isGone) return null;
 
-<RageQuitWrapper ref={card} effect="${effect}">
-  <Card />
-</RageQuitWrapper>
-
-<button onClick={() => card.current.triggerShatter()}>
-  Delete
-</button>`}</pre>
+  return (
+    <RageQuitWrapper
+      ref={card}
+      effect="${effect}"
+      clearRubbleAfter={800}
+      onGone={() => setIsGone(true)}
+    >
+      <p>Your card</p>
+      <button onClick={() => card.current.triggerShatter()}>
+        Delete
+      </button>
+    </RageQuitWrapper>
+  );
+};`}</pre>
       </div>
     </div>
     <p>
