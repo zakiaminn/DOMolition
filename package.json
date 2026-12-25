@@ -28,6 +28,13 @@
     },
     "./package.json": "./package.json"
   },
+  "typesVersions": {
+    "*": {
+      "vanilla": [
+        "./dist/vanilla.d.ts"
+      ]
+    }
+  },
   "unpkg": "./dist/domolition.global.js",
   "jsdelivr": "./dist/domolition.global.js",
   "sideEffects": false,
@@ -39,6 +46,7 @@
     "dev": "tsup --watch",
     "typecheck": "tsc --noEmit && tsc -p e2e",
     "test": "npm run build && playwright test --project=chromium",
+    "check:package": "node scripts/check-package.mjs",
     "prepublishOnly": "npm run build"
   },
   "keywords": [

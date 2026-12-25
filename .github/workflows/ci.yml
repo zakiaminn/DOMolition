@@ -1,4 +1,4 @@
-# Type check, build and browser tests, on every pull request and every push to main.
+# Type check, build, browser tests and a check of the packed package, on every pull request and every push to main.
 name: CI
 
 on:
@@ -35,3 +35,17 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: npx playwright test --project=${{ matrix.browser }}
+
+  package:
+    name: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run check:package
