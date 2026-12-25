@@ -34,6 +34,10 @@ export interface ShatterConfig {
 // How long the reduced-motion fade takes. Short, and opacity only: no movement.
 const REDUCED_MOTION_FADE_MS = 200;
 
+// A transparent pixel, drawn in place of images the browser won't let us read
+// (another site without CORS headers) or that fail to load.
+const BLANK_IMAGE = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+
 export interface ShatterHandle {
   /** Resolves when the effect finishes, or when `reset()` is called first. Rejects if capture fails. */
   finished: Promise<void>;
@@ -158,7 +162,15 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
     try {
       // 1. Capture: take a high-fidelity picture of the element.
       const dpr = window.devicePixelRatio || 1;
-      const sourceCanvas = await toCanvas(element, { pixelRatio: dpr, style: captureStyle(element) });
+      const sourceCanvas = await toCanvas(element, {
+        pixelRatio: dpr,
+        style: captureStyle(element),
+        // One image we can't read shouldn't call off the whole demolition: leave it blank.
+        imagePlaceholder: BLANK_IMAGE,
+        onImageErrorHandler: (event) => {
+          if (event instanceof Event && event.target instanceof HTMLImageElement) event.target.src = BLANK_IMAGE;
+        },
+      });
       if (isReset) return;
 
       // 2. The swap: hide the real element but keep it in the layout.

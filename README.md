@@ -200,6 +200,8 @@ Returns a `ShatterHandle`:
 
 The element keeps its place in the layout while hidden, so nothing jumps. Call `element.remove()` yourself if it's gone for good.
 
+Images the browser won't let the page read (from another site without CORS headers) or that fail to load are left blank in the effect. Everything else plays as normal.
+
 ## How it works
 
 1.  **Capture**: `html-to-image` (`toCanvas`) takes a high-fidelity snapshot of the target node, resolving computed styles and modern CSS.
