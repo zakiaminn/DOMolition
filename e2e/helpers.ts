@@ -143,8 +143,10 @@ export const expectPaintedAt = async (run: Run, color: Color, box: Box | null) =
  */
 export const freezeWithoutCracks = (page: Page) =>
   page.evaluate(() => {
-    const next = window.requestAnimationFrame;
-    window.requestAnimationFrame = (callback) => (document.querySelector('canvas[data-domolition]') ? 0 : next(callback));
+    // The cracked pane holds until a timer lets it go, so that timer never comes.
+    const next = window.setTimeout;
+    window.setTimeout = ((...timer: Parameters<typeof next>) =>
+      document.querySelector('canvas[data-domolition]') ? 0 : next(...timer)) as typeof next;
     CanvasRenderingContext2D.prototype.stroke = () => {};
   });
 
