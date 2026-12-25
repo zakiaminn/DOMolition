@@ -146,13 +146,19 @@ export const createSliceEngine = ({
         ctx.save();
         ctx.globalAlpha = glow;
         ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx + ux * reach, sy + uy * reach);
+        // A soft navy edge underneath, so the white core shows on white too.
+        ctx.shadowColor = 'rgb(20, 45, 100)';
+        ctx.shadowBlur = 12;
+        ctx.strokeStyle = 'rgba(20, 45, 100, 0.7)';
+        ctx.lineWidth = 3.5;
+        ctx.stroke();
         ctx.shadowColor = 'rgba(255, 255, 255, 0.9)';
         ctx.shadowBlur = 18;
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
         ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.moveTo(sx, sy);
-        ctx.lineTo(sx + ux * reach, sy + uy * reach);
         ctx.stroke();
         ctx.restore();
       }
