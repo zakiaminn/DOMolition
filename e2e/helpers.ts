@@ -25,21 +25,25 @@ const PAGE = `<!doctype html>
 <style>body { margin: 0; background: white }</style>
 <body><script src="/domolition.global.js"></script></body>`;
 
-const GREEN_SVG =
-  '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="rgb(0, 160, 0)"/></svg>';
+const svg = (color: string) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="rgb(${color})"/></svg>`;
 export const IMAGE_COLOR: Color = [0, 160, 0];
+
+/** The address of the test image in another colour. Only the part after `?` differs. */
+export const imageIn = (color: Color) => `/image.svg?color=${color}`;
 
 // Serves the test page, the bundle and one image. It never sends CORS headers,
 // so the same image served from the second port can be shown but not read.
 const serve: RequestListener = (request, response) => {
   const send = (type: string, body: string) => response.writeHead(200, { 'content-type': type }).end(body);
-  switch (request.url) {
+  const { pathname, searchParams } = new URL(request.url!, 'http://localhost');
+  switch (pathname) {
     case '/':
       return send('text/html', PAGE);
     case '/domolition.global.js':
       return send('text/javascript', readFileSync(BUNDLE, 'utf8'));
     case '/image.svg':
-      return send('image/svg+xml', GREEN_SVG);
+      return send('image/svg+xml', svg(searchParams.get('color') ?? String(IMAGE_COLOR)));
     default:
       return response.writeHead(404).end();
   }

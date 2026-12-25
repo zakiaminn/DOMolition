@@ -1,4 +1,4 @@
-import { css, expect, expectPaintedAt, IMAGE_COLOR, shatter, test, type Color } from './helpers';
+import { css, expect, expectPaintedAt, IMAGE_COLOR, imageIn, shatter, test, type Color } from './helpers';
 
 const TEAL: Color = [0, 128, 128];
 const RED: Color = [200, 0, 0];
@@ -59,3 +59,37 @@ for (const [name, image] of Object.entries(badImages)) {
     await expectPaintedAt(run, IMAGE_COLOR, good);
   });
 }
+
+// The two images below have the same address, apart from the part after `?`.
+const imageKinds = {
+  '<img>': (color: Color) => `<img src="${imageIn(color)}" width="40" height="40">`,
+  'background-image': (color: Color) =>
+    `<div style="width: 40px; height: 40px; background-image: url('${imageIn(color)}')"></div>`,
+};
+
+for (const [name, image] of Object.entries(imageKinds)) {
+  test(`draws each element's own ${name} when only the part after ? differs`, async ({ render, page }) => {
+    await render(`
+      <div id="first" style="width: 40px; height: 40px">${image(RED)}</div>
+      <div id="second" style="width: 40px; height: 40px">${image(BLUE)}</div>`);
+    for (const [id, color] of [['#first', RED], ['#second', BLUE]] as const) {
+      const element = page.locator(id);
+      const box = await element.boundingBox();
+      const run = await shatter(element, { shardCount: 4 });
+      await expectPaintedAt(run, color, box);
+    }
+  });
+}
+
+test('draws both images in one element when only the part after ? differs', async ({ render, page }) => {
+  // One behind the other, so they are read in turn. Side by side they would be read at the same time.
+  const target = await render(`
+    <div id="target" style="width: 120px; height: 40px; background: url('${imageIn(RED)}') no-repeat">
+      <img src="${imageIn(BLUE)}" width="40" height="40" style="display: block; margin-left: auto">
+    </div>`);
+  const box = await target.boundingBox();
+  const image = await page.locator('#target img').boundingBox();
+  const run = await shatter(target, { shardCount: 4 });
+  await expectPaintedAt(run, RED, { ...box!, width: 40 });
+  await expectPaintedAt(run, BLUE, image);
+});

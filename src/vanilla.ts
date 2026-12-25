@@ -256,6 +256,9 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
       const sourceCanvas = await toCanvas(element, {
         pixelRatio: dpr,
         style: captureStyle(element),
+        // Images are remembered by address. Without this the part after `?` is left out,
+        // and `/avatar?id=2` is drawn as `/avatar?id=1`.
+        includeQueryParams: true,
         // One image we can't read shouldn't call off the whole demolition: leave it blank.
         imagePlaceholder: BLANK_IMAGE,
         onImageErrorHandler: (event) => {
