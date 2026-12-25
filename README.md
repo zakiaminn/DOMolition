@@ -28,11 +28,13 @@ React (v18+) is only needed for the `RageQuitWrapper` component. The plain-JS `s
 import { shatter } from 'domolition/vanilla';
 
 const card = document.querySelector('#card');
-const boom = shatter(card, { effect: 'disintegrate' });
+const boom = shatter(card, { effect: 'disintegrate', clearRubbleAfter: 800 });
 
 await boom.finished;  // resolves when the effect is done
 card.remove();        // ...or boom.reset() to bring it back
 ```
+
+Some effects leave rubble on screen. `clearRubbleAfter` fades it away, so this works with any effect.
 
 ### No build step: a `<script>` tag
 
@@ -204,7 +206,7 @@ Exported from `domolition/vanilla` (no React), from the main `domolition` entry,
 | `shardCount` | `number` | `150` | Shards for `glass`. |
 | `rows` / `cols` | `number` | `10` / `8` | Grid size for `grid`, `implode` and `collapse`. |
 | `onComplete` | `() => void` | — | Called once when the effect finishes. |
-| `clearRubbleAfter` | `number` (ms) | — | Fade leftover rubble away this long after the effect finishes. By default it stays until `reset()`. |
+| `clearRubbleAfter` | `number` (ms) | — | Fade leftover rubble away this long after the effect finishes. By default it stays until `reset()`. `implode`, `melt` and `disintegrate` leave none, so their canvas is removed as soon as they finish. |
 | `zIndex` | `number` | `2147483000` | z-index of the full-screen effect canvas. |
 | `reducedMotion` | `'respect' \| 'ignore'` | `'respect'` | How to treat `prefers-reduced-motion`. See [Accessibility](#accessibility). |
 
