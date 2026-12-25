@@ -122,6 +122,21 @@ export const shatter = async (element: Locator, config: Omit<DOMolition.ShatterC
         const box = { x: left / scale, y: top / scale, width: (right - left) / scale, height: (bottom - top) / scale };
         return { box, filled: count / ((right - left) * (bottom - top)) };
       }, color),
+    /** How much of a box has anything painted in it in the first frame (0 to 1). */
+    filled: (box: Box) =>
+      run.evaluate(async ({ firstFrame }, { x, y, width, height }) => {
+        const frame = await firstFrame;
+        const scale = frame.width / window.innerWidth;
+        let count = 0;
+        let total = 0;
+        for (let row = Math.ceil(y * scale); row < (y + height) * scale; row++) {
+          for (let column = Math.ceil(x * scale); column < (x + width) * scale; column++) {
+            total++;
+            if (frame.data[(row * frame.width + column) * 4 + 3]) count++;
+          }
+        }
+        return count / total;
+      }, box),
   };
 };
 
@@ -150,10 +165,10 @@ export const freezeWithoutCracks = (page: Page) =>
     CanvasRenderingContext2D.prototype.stroke = () => {};
   });
 
-/** How many pixels differ between two screenshots, apart from rounding. */
-export const differentPixels = (page: Page, before: Buffer, after: Buffer) =>
+/** How many pixels differ between two screenshots, by more than rounding or by more than `tolerance` (of 255). */
+export const differentPixels = (page: Page, before: Buffer, after: Buffer, tolerance = 8) =>
   page.evaluate(
-    async (screenshots) => {
+    async ([tolerance, ...screenshots]) => {
       const [a, b] = await Promise.all(
         screenshots.map(async (base64) => {
           const image = new Image();
@@ -170,24 +185,28 @@ export const differentPixels = (page: Page, before: Buffer, after: Buffer) =>
       if (a.length !== b.length) throw new Error('The screenshots are not the same size');
       let count = 0;
       for (let i = 0; i < a.length; i += 4) {
-        if ([0, 1, 2].some((channel) => Math.abs(a[i + channel] - b[i + channel]) > 8)) count++;
+        if ([0, 1, 2].some((channel) => Math.abs(a[i + channel] - b[i + channel]) > Number(tolerance))) count++;
       }
       return count;
     },
-    [before.toString('base64'), after.toString('base64')]
+    [String(tolerance), before.toString('base64'), after.toString('base64')]
   );
 
 /**
  * Plays the effect and checks that the page looks the same as before. That means the picture is
  * exactly over the hidden element, with nothing on top of it.
+ *
+ * `isSlanted` is for edges that don't go straight across or down. Not every browser smooths these the
+ * same in a picture, so there only big differences count, and a few of them are fine.
  */
-export const expectSameLook = async (page: Page, target: Locator) => {
+export const expectSameLook = async (page: Page, target: Locator, { isSlanted = false } = {}) => {
   await freezeWithoutCracks(page);
   const before = await page.screenshot();
   const run = await shatter(target);
   await run.canvas();
   await expect(target).toHaveCSS('opacity', '0');
-  expect(await differentPixels(page, before, await page.screenshot())).toBe(0);
+  const different = await differentPixels(page, before, await page.screenshot(), isSlanted ? 128 : 8);
+  expect(different).toBeLessThanOrEqual(isSlanted ? 500 : 0);
 };
 
 type Fixtures = {

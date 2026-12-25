@@ -71,11 +71,32 @@ const parentOf = (node: Element): Element | null => {
   return node.assignedSlot ?? node.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
 };
 
-/** True when a transform rotates or skews, and not only moves and scales. */
-const isTurned = ({ m12, m13, m21, m23 }: DOMMatrix) => [m12, m13, m21, m23].some((value) => Math.abs(value) > 1e-6);
+/** Everything that turns, scales or mirrors the element on screen, from itself up to the page. Not where it is. */
+const transformOnScreen = (element: Element) => {
+  let matrix = new DOMMatrix();
+  for (let node: Element | null = element; node; node = parentOf(node)) {
+    const { display, transform, scale, rotate } = getComputedStyle(node);
+    // Does nothing to text in a line, but browsers do report it.
+    if (display === 'inline' && !node.clientWidth) continue;
+    matrix = new DOMMatrix(transform).multiply(matrix);
+    // Older browsers don't have these two properties.
+    if (scale && scale !== 'none') {
+      const [x, y = x] = scale.split(' ').map(Number);
+      matrix = new DOMMatrix().scale(x, y).multiply(matrix);
+    }
+    if (rotate && rotate !== 'none') {
+      // `30deg`, `x 30deg` or `1 1 0 30deg`.
+      const [angle, ...axis] = rotate.split(' ').reverse();
+      const turn = axis.length === 3 ? `3d(${axis.reverse()},${angle})` : `${(axis[0] ?? 'z').toUpperCase()}(${angle})`;
+      matrix = new DOMMatrix(`rotate${turn}`).multiply(matrix);
+    }
+  }
+  matrix.m41 = matrix.m42 = matrix.m43 = 0;
+  return matrix;
+};
 
-/** True when the `rotate` property is used. Older browsers don't have it. */
-const hasRotate = ({ rotate }: CSSStyleDeclaration) => !!rotate && rotate !== 'none';
+/** True when a transform rotates or skews, and not only scales and mirrors. */
+const isTurned = ({ m12, m13, m21, m23 }: DOMMatrix) => [m12, m13, m21, m23].some((value) => Math.abs(value) > 1e-6);
 
 /** What `shatter()` can destroy: an HTML element, or a whole `<svg>`. */
 type Target = HTMLElement | SVGSVGElement;
@@ -95,22 +116,29 @@ const layoutSize = (element: Target, own: CSSStyleDeclaration) => {
   ];
 };
 
+// Layout sizes are rounded, so a difference of less than a pixel isn't a scale.
+const ratio = (shown: number, laidOut: number) => (Math.abs(shown - laidOut) < 1 ? 1 : shown / laidOut);
+
 /**
- * How to take the picture: its size on screen, and style overrides for the copy
- * we take it of. The copy has to sit at the top left of its own picture, so anything
- * that moves the element around the page (margin, offsets, translation) is dropped,
- * or it would slide out of frame. Rotation stays: it is part of how the element looks.
+ * How to take the picture: where it goes on screen, the room its copy needs, and style overrides
+ * for the copy. The copy has to sit at the top left of its own picture, so anything that moves
+ * the element around the page (margin, offsets, translation) is dropped, or it would slide out
+ * of frame. Rotation and mirroring stay: they are part of how the element looks.
  */
 const measure = (element: Target) => {
   const own = getComputedStyle(element);
   const [offsetWidth, offsetHeight] = layoutSize(element, own);
-  const matrix = new DOMMatrix(own.transform);
-  matrix.m41 = 0;
-  matrix.m42 = 0;
+  const rect = element.getBoundingClientRect();
+  const matrix = transformOnScreen(element);
+  const middle = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
   const style: Partial<CSSStyleDeclaration> = {
     margin: '0',
     inset: 'auto',
     translate: 'none',
+    rotate: 'none',
+    // The picture is taken at the size on screen, so the copy itself isn't scaled or zoomed.
+    scale: 'none',
+    zoom: '1',
     // html-to-image would set these to the size of the picture, which includes the padding.
     width: own.width,
     height: own.height,
@@ -120,34 +148,51 @@ const measure = (element: Target) => {
   // Or it would stand on a line of text, with room above it.
   if (element instanceof SVGElement) style.display = 'block';
 
-  // Inside something rotated or skewed, there is no telling how far the element is scaled.
-  let isScaleKnown = !hasRotate(own);
-  for (let node = parentOf(element); node && isScaleKnown; node = parentOf(node)) {
-    const around = getComputedStyle(node);
-    isScaleKnown = !hasRotate(around) && !isTurned(new DOMMatrix(around.transform));
-  }
-  let scaleX = 1;
-  let scaleY = 1;
-  if (isScaleKnown) {
-    // The picture is taken at the size on screen, so the copy itself isn't scaled or zoomed.
-    style.scale = 'none';
-    style.zoom = '1';
-    if (!isTurned(matrix)) {
-      // Mirroring stays.
-      matrix.m11 = matrix.m11 < 0 ? -1 : 1;
-      matrix.m22 = matrix.m22 < 0 ? -1 : 1;
+  if (!isTurned(matrix)) {
+    const [x, y, z] = [matrix.m11, matrix.m22, matrix.m33].map((value) => (value < 0 ? -1 : 1));
+    if (own.transform !== 'none' || x < 0 || y < 0) {
+      style.transform = new DOMMatrix().scale(x, y, z).toString();
+      style.transformOrigin = 'center';
     }
-    const { width, height } = element.getBoundingClientRect();
-    // Layout sizes are rounded, so a difference of less than a pixel isn't a scale.
-    const ratio = (shown: number, laidOut: number) => (Math.abs(shown - laidOut) < 1 ? 1 : shown / laidOut);
-    const { m11, m12, m21, m22 } = matrix;
-    scaleX = ratio(width, Math.abs(m11) * offsetWidth + Math.abs(m21) * offsetHeight);
-    scaleY = ratio(height, Math.abs(m12) * offsetWidth + Math.abs(m22) * offsetHeight);
+    const width = offsetWidth * ratio(rect.width, offsetWidth);
+    const height = offsetHeight * ratio(rect.height, offsetHeight);
+    return {
+      style, middle, left: rect.left, top: rect.top, width, height, copyWidth: offsetWidth, copyHeight: offsetHeight,
+      outline: undefined, isEmpty: width < 1 || height < 1,
+    };
   }
-  if (own.transform !== 'none') style.transform = matrix.toString();
-  const width = offsetWidth * scaleX;
-  const height = offsetHeight * scaleY;
-  return { style, offsetWidth, offsetHeight, width, height, isEmpty: width < 1 || height < 1 };
+
+  // The picture is a box around the turned element, on whole pixels to keep it sharp.
+  const left = Math.floor(rect.left);
+  const top = Math.floor(rect.top);
+  const width = Math.ceil(rect.right) - left;
+  const height = Math.ceil(rect.bottom) - top;
+
+  // Where the corners go, seen from the middle of the element.
+  const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => {
+    const corner = matrix.transformPoint({ x: (x * offsetWidth) / 2, y: (y * offsetHeight) / 2 });
+    return [corner.x / corner.w, corner.y / corner.w];
+  });
+  const [x, y] = ([[rect.left - left, rect.width], [rect.top - top, rect.height]] as const).map(([start, size], axis) => {
+    const places = corners.map((corner) => corner[axis]);
+    const first = Math.min(...places);
+    const scale = ratio(size, Math.max(...places) - first);
+    return { start: start - first * scale, scale };
+  });
+  const outline = corners.map((corner) => ({ x: x.start + corner[0] * x.scale, y: y.start + corner[1] * y.scale }));
+  // The percentages are of the copy's exact size.
+  style.transform = `translate(${x.start}px, ${y.start}px) scale(${x.scale}, ${y.scale}) ${matrix} translate(-50%, -50%)`;
+  style.transformOrigin = '0 0';
+  style.transformBox = 'border-box';
+  // No line of text to stand on.
+  style.display = own.display.replace(/^inline-?/, '') || 'block';
+  if (own.width === 'auto') style.width = 'max-content';
+  // Without this, a shadow would be cut off by the edges of the picture.
+  if (own.clipPath === 'none') style.clipPath = 'inset(0)';
+  return {
+    style, middle, left, top, width, height, copyWidth: width, copyHeight: height,
+    outline, isEmpty: Math.min(offsetWidth, offsetHeight, rect.width, rect.height) < 1,
+  };
 };
 
 /**
@@ -640,8 +685,8 @@ export const shatter = (element: Target, config: ShatterConfig = {}): ShatterHan
         // Called for everything inside the element, right before it is copied.
         filter: beforeCopy,
         pixelRatio: dpr,
-        width: picture.offsetWidth,
-        height: picture.offsetHeight,
+        width: picture.copyWidth,
+        height: picture.copyHeight,
         canvasWidth: picture.width,
         canvasHeight: picture.height,
         style: picture.style,
@@ -657,9 +702,15 @@ export const shatter = (element: Target, config: ShatterConfig = {}): ShatterHan
       if (isReset) return;
 
       // 2. The swap: hide the real element but keep it in the layout.
-      const rect = element.getBoundingClientRect();
-      const { width, height, isEmpty } = measure(element);
-      if (isEmpty) return finishWithoutEffect();
+      const now = measure(element);
+      if (now.isEmpty) return finishWithoutEffect();
+      let { left, top, width, height } = now;
+      if (picture.outline || now.outline) {
+        // It can still be turning. Then the box around it changes, but its middle doesn't.
+        ({ width, height } = picture);
+        left = picture.left + now.middle.x - picture.middle.x;
+        top = picture.top + now.middle.y - picture.middle.y;
+      }
       const canvasWidth = window.innerWidth;
       const canvasHeight = window.innerHeight;
 
@@ -697,8 +748,8 @@ export const shatter = (element: Target, config: ShatterConfig = {}): ShatterHan
         cols,
         sourceCanvas,
         ctx,
-        startX: rect.left,
-        startY: rect.top,
+        startX: left,
+        startY: top,
         canvasWidth,
         canvasHeight,
         onGone: resolveGone,
