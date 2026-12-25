@@ -1,6 +1,6 @@
 "use client";
 import React, { useEffect, useMemo, useRef, useState, useImperativeHandle, forwardRef } from 'react';
-import { shatter, type ShatterHandle } from './vanilla';
+import { shatter } from './vanilla';
 import type { DestructionEffect } from './engines';
 
 // Props for the wrapper. rows/cols dictate how many shards the UI breaks into.
@@ -11,6 +11,11 @@ export interface RageQuitWrapperProps {
   shardCount?: number;
   rows?: number;
   cols?: number;
+  /**
+   * Called once when the UI is visually gone, at most about a second into the effect.
+   * The moment to take it out of a list. Set `clearRubbleAfter` too, or unmounting ends the effect.
+   */
+  onGone?: () => void;
   onShatterComplete?: () => void;
   /**
    * `'respect'` (default) skips the animation for users with reduced motion on and
@@ -18,7 +23,10 @@ export interface RageQuitWrapperProps {
    * "play anyway" choice by the user.
    */
   reducedMotion?: 'respect' | 'ignore';
-  /** Fade the leftover rubble away this many ms after the effect finishes. By default it stays until `reset()`. */
+  /**
+   * Fade the leftover rubble away this many ms after the effect finishes. By default it stays until `reset()`.
+   * With this set, a wrapper that unmounts while the effect plays lets it finish and sweep up.
+   */
   clearRubbleAfter?: number;
   /** z-index of the full-screen effect canvas. Default 9999. */
   zIndex?: number;
@@ -52,6 +60,7 @@ export const RageQuitWrapper = forwardRef<RageQuitRef, RageQuitWrapperProps>(
       shardCount = 150,
       rows = 10,
       cols = 8,
+      onGone,
       onShatterComplete,
       reducedMotion = 'respect',
       clearRubbleAfter,
@@ -63,7 +72,7 @@ export const RageQuitWrapper = forwardRef<RageQuitRef, RageQuitWrapperProps>(
     ref
   ) => {
     const contentRef = useRef<HTMLDivElement>(null); // The actual UI we are capturing
-    const handleRef = useRef<ShatterHandle | null>(null);
+    const cancelRef = useRef<(() => void) | null>(null); // Ends the current demolition and puts the UI back
     // One object per demolition, null while the UI is standing. A new object each
     // time means resetting and triggering in the same tick starts a fresh one.
     const [run, setRun] = useState<object | null>(() => (isShattered ? {} : null));
@@ -72,7 +81,7 @@ export const RageQuitWrapper = forwardRef<RageQuitRef, RageQuitWrapperProps>(
     // effect's dependency list means a parent re-render (say, an inline
     // onShatterComplete arrow, or flipping state when the rubble settles) can't
     // re-run the demolition on the already-hidden element.
-    const props = { effect, shardCount, rows, cols, onShatterComplete, reducedMotion, clearRubbleAfter, zIndex, onError };
+    const props = { effect, shardCount, rows, cols, onGone, onShatterComplete, reducedMotion, clearRubbleAfter, zIndex, onError };
     const latest = useRef(props);
     latest.current = props;
 
@@ -90,8 +99,8 @@ export const RageQuitWrapper = forwardRef<RageQuitRef, RageQuitWrapperProps>(
     // Put the element back first, then render: the other way round, the restored
     // styles would overwrite newer ones React has just written.
     const reset = () => {
-      handleRef.current?.reset();
-      handleRef.current = null;
+      cancelRef.current?.();
+      cancelRef.current = null;
       setRun(null);
     };
 
@@ -104,12 +113,13 @@ export const RageQuitWrapper = forwardRef<RageQuitRef, RageQuitWrapperProps>(
       else reset();
     }, [isShattered]);
 
-    // The main explosion. Runs once per demolition; resetting (or unmounting)
-    // puts the UI back and removes the effect canvas.
+    // The main explosion. Runs once per demolition; resetting puts the UI back and
+    // removes the effect canvas. So does unmounting, unless the effect sweeps up by itself.
     useEffect(() => {
-      if (!run || !contentRef.current) return;
+      const element = contentRef.current;
+      if (!run || !element) return;
       const { effect, shardCount, rows, cols, reducedMotion, clearRubbleAfter, zIndex } = latest.current;
-      const handle = shatter(contentRef.current, {
+      const handle = shatter(element, {
         effect,
         shardCount,
         rows,
@@ -117,20 +127,42 @@ export const RageQuitWrapper = forwardRef<RageQuitRef, RageQuitWrapperProps>(
         reducedMotion,
         clearRubbleAfter,
         zIndex,
-        onComplete: () => latest.current.onShatterComplete?.(),
-      });
-      handleRef.current = handle;
-      handle.finished.catch((error) => {
-        // The UI is back on screen, so be ready for the next trigger.
-        if (handleRef.current === handle) reset();
-        const { onError } = latest.current;
-        if (onError) onError(error);
-        else console.error('DOMolition Capture Failed:', error);
       });
 
-      return () => {
+      // No callbacks after a reset or an unmount. React empties the ref as it removes the
+      // element, which can be a few frames before it cleans up this effect.
+      let isOver = false;
+      const isLive = () => !isOver && contentRef.current === element;
+      cancelRef.current = () => {
+        isOver = true;
         handle.reset();
-        if (handleRef.current === handle) handleRef.current = null;
+      };
+      handle.gone.then(
+        () => {
+          if (isLive()) latest.current.onGone?.();
+        },
+        () => {} // `finished` fails too, and reports it
+      );
+      handle.finished.then(
+        () => {
+          if (isLive()) latest.current.onShatterComplete?.();
+        },
+        (error) => {
+          if (!isLive()) return;
+          // The UI is back on screen, so be ready for the next trigger.
+          reset();
+          const { onError } = latest.current;
+          if (onError) onError(error);
+          else console.error('DOMolition Capture Failed:', error);
+        }
+      );
+
+      return () => {
+        isOver = true;
+        // Only shatter() makes the wrapper inert, once the picture is taken. From then on
+        // the effect needs nothing from us, and `clearRubbleAfter` leaves nothing behind.
+        const isPlaying = element.inert;
+        if (!isPlaying || clearRubbleAfter == null) handle.reset();
       };
     }, [run]);
 
