@@ -106,7 +106,7 @@ Simulates brittle fracture. The UI cracks first (Pre-Fracture Phase), holding te
 ```
 
 ### 2. The Implode Engine (`effect="implode"`)
-A high-energy inward collapse. The UI is broken into a grid, and forces pull all pieces toward the center of mass before they drop.
+A high-energy inward collapse. The UI is broken into a grid, and forces pull all pieces toward the center of mass, where they shrink and vanish.
 ![implode engine demo](https://raw.githubusercontent.com/zakiaminn/DOMolition/main/assets/implodeffectdemo.gif)
 **Usage:**
 ```tsx
