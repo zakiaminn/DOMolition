@@ -128,6 +128,7 @@ The classic blocky explosion. The UI splits into a clean grid of rectangles that
 
 ### 4. The Collapse Engine (`effect="collapse"`)
 A controlled demolition. The UI shudders for a beat, then the charges go: it gives way from the bottom up, caving in toward the middle, and settles into a heap with a puff of dust where the rubble lands.
+![collapse engine demo](https://raw.githubusercontent.com/zakiaminn/DOMolition/main/assets/collapseeffectdemo.gif)
 **Usage:**
 ```tsx
 {/* rows and cols set the size of the masonry blocks */}
@@ -138,6 +139,7 @@ A controlled demolition. The UI shudders for a beat, then the charges go: it giv
 
 ### 5. The Slice Engine (`effect="slice"`)
 One katana stroke. A blade of light crosses the UI on a random diagonal, the two halves hang in the air for a beat and slide apart along the cut, then drop.
+![slice engine demo](https://raw.githubusercontent.com/zakiaminn/DOMolition/main/assets/sliceeffectdemo.gif)
 **Usage:**
 ```tsx
 <RageQuitWrapper effect="slice">
@@ -147,6 +149,7 @@ One katana stroke. A blade of light crosses the UI on a random diagonal, the two
 
 ### 6. The Melt Engine (`effect="melt"`)
 Structural integrity: gone. The UI sags into wide drips that stretch and fade as they slide down the screen. Pure canvas, no physics bodies.
+![melt engine demo](https://raw.githubusercontent.com/zakiaminn/DOMolition/main/assets/melteffectdemo.gif)
 **Usage:**
 ```tsx
 <RageQuitWrapper effect="melt">
@@ -156,6 +159,7 @@ Structural integrity: gone. The UI sags into wide drips that stretch and fade as
 
 ### 7. The Disintegrate Engine (`effect="disintegrate"`)
 *"I don't feel so good."* The UI crumbles into dust in a ragged sweep from left to right, each grain carried up and away on a turbulent breeze. The particle count is capped, so it stays smooth on big elements too.
+![disintegrate engine demo](https://raw.githubusercontent.com/zakiaminn/DOMolition/main/assets/disintegrateeffectdemo.gif)
 **Usage:**
 ```tsx
 <RageQuitWrapper effect="disintegrate">
