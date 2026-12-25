@@ -240,6 +240,10 @@ Accessibility → Display → Reduce motion). When reduced motion is requested, 
 skips the animation and fades the target out over 200ms instead (opacity only, no movement), then
 calls `onShatterComplete` / `onComplete` and resolves `finished`. The effect canvas is `aria-hidden`.
 
+While the UI is destroyed it is `inert`, so nothing inside it can be focused or read out by a screen
+reader until `reset()`. If the destroyed UI had the focus, the focus is lost: after a delete, move it
+somewhere sensible, such as the next item in the list.
+
 If the user explicitly asks to see the animation anyway, for example through a "play anyway"
 control like the one on the [live range](https://zakiaminn.github.io/DOMolition/), pass
 `reducedMotion="ignore"` (React) or `{ reducedMotion: 'ignore' }` (`shatter()`). Don't use it as a
