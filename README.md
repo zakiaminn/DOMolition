@@ -251,6 +251,8 @@ If the element is inside an open modal `<dialog>`, popover or fullscreen element
 
 Images the browser won't let the page read (from another site without CORS headers) or that fail to load are left blank in the effect. Everything else plays as normal.
 
+SVG icons can come from a sheet elsewhere on the page (`<use href="#star">`). Icons from a separate file (`<use href="/icons.svg#star">`) are missing in the effect.
+
 ## How it works
 
 1.  **Capture**: `html-to-image` (`toCanvas`) takes a high-fidelity snapshot of the target node, resolving computed styles and modern CSS.

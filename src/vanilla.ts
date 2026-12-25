@@ -139,9 +139,11 @@ const measure = (element: HTMLElement) => {
  */
 const onCopy = <T extends Element>(node: T, caught: Element[], change: (copy: T) => void) => {
   caught.push(node);
+  // The browser's own, or that of an earlier `onCopy`.
+  const clone = node.cloneNode;
   node.cloneNode = (deep) => {
     Reflect.deleteProperty(node, 'cloneNode');
-    const copy = node.cloneNode(deep) as T;
+    const copy = clone.call(node, deep) as T;
     change(copy);
     return copy;
   };
@@ -237,12 +239,17 @@ const isSameNumber = (a: string, b: string) => {
   return Math.abs(x - y) <= Math.abs(x) * 1e-5;
 };
 
+/** Told about everything a shape uses by id, such as a symbol or a gradient. */
+type OnUse = (shape: Element, id: string) => void;
+
+/** The ids in a style like `url("#blur") url("#glow")`. */
+const idsIn = (value: string) => [...value.matchAll(/url\("#(.+?)"\)/g)].map(([, id]) => id);
+
 /**
  * Writes what style sheets do to the shapes in an SVG onto the copies of them.
  * html-to-image copies an SVG whole, and only does this for the `<svg>` itself.
  */
-const keepShapeStyles = (svg: SVGSVGElement, copy: SVGSVGElement) => {
-  const copies = copy.querySelectorAll<SVGElement>('*');
+const keepShapeStyles = (shapes: Element[], copies: SVGElement[], onUse: OnUse) => {
   const inherited = new Map<Element, string[]>();
   const inheritedBy = (node: Element, style = getComputedStyle(node)) => {
     let values = inherited.get(node);
@@ -254,13 +261,20 @@ const keepShapeStyles = (svg: SVGSVGElement, copy: SVGSVGElement) => {
     return values;
   };
 
-  svg.querySelectorAll('*').forEach((shape, index) => {
+  shapes.forEach((shape, index) => {
     if (!(shape instanceof SVGElement)) return;
     const style = getComputedStyle(shape);
     const inline = shape.hasAttribute('style') ? shape.style : null;
-    const around = inheritedBy(shape.parentElement!);
+    const around = inheritedBy(shape.parentElement ?? parentOf(shape)!);
     const own = inheritedBy(shape, style);
     const [color] = own;
+    const link = shape instanceof SVGAElement ? '' : (shape as SVGUseElement).href?.baseVal;
+    if (link?.startsWith('#')) onUse(shape, link.slice(1));
+    if (shape instanceof SVGUseElement && shape.hasAttribute('xlink:href')) {
+      // For this older name, html-to-image adds a symbol by itself, in the colours it has on the sheet.
+      copies[index].removeAttribute('xlink:href');
+      copies[index].setAttribute('href', link!);
+    }
 
     // Set on the shape itself, so its copy has it too. Left alone unless a style sheet overrules it:
     // `<use>` can show the shape in another place, where some of these come out differently.
@@ -278,6 +292,7 @@ const keepShapeStyles = (svg: SVGSVGElement, copy: SVGSVGElement) => {
     const keep = (name: string, value: string, usual: string) => {
       const set = inline?.getPropertyValue(name) || shape.getAttribute(name);
       if (set ? !isCopied(name, set, value, usual) : value !== usual) rules += `${name}:${value};`;
+      if (value.includes('url(')) idsIn(value).forEach((id) => onUse(shape, id));
     };
     own.forEach((value, i) => keep(INHERITED[i], value, around[i]));
     for (const usual of [NOT_INHERITED, BY_TAG[shape.localName]]) {
@@ -289,12 +304,90 @@ const keepShapeStyles = (svg: SVGSVGElement, copy: SVGSVGElement) => {
     if (rules) copies[index].style.cssText += rules;
 
     const mask = style.getPropertyValue('mask-image');
+    idsIn(mask).forEach((id) => onUse(shape, id));
     if (mask.startsWith('url("#') && !shape.hasAttribute('mask')) {
       // In a style, html-to-image takes it for the address of an image.
       copies[index].style.removeProperty('mask');
       copies[index].setAttribute('mask', mask);
     }
   });
+};
+
+/** True where an extra element without a size changes nothing. In a table it would become a row or a cell. */
+const hasRoom = (node: Element) => {
+  const { display } = getComputedStyle(node);
+  return node.getClientRects().length > 0 && (!display.includes('table') || /cell|caption/.test(display));
+};
+
+/**
+ * Puts what the SVGs in an element use from elsewhere on the page into the copy of that element:
+ * icons from a sheet, or gradients, masks and the like from another SVG.
+ *
+ * Each part is copied once and keeps its id, so nothing that uses it has to change. The parts go
+ * first in the copy: if an id is there twice, browsers use the first, as they do on the page.
+ */
+const keepParts = (element: Element) => {
+  const root = element.getRootNode() as Document | ShadowRoot;
+  const createSvg = () => document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const sheet = createSvg();
+  sheet.style.cssText = 'position: absolute; width: 0; height: 0; overflow: hidden';
+  const added = new Set<Element>();
+  const groups = new Map<Element, SVGSVGElement>();
+  let holder: Element | undefined;
+
+  // Stands in for what is around a part on the page: the styles it takes over from there, and the size of its SVG.
+  const groupIn = (parent: Element) => {
+    let group = groups.get(parent);
+    if (group) return group;
+    group = createSvg();
+    const own = getComputedStyle(parent);
+    const rules = INHERITED.map((name) => `${name}:${own.getPropertyValue(name)}`);
+    const svg = parent.closest('svg');
+    if (svg) {
+      const { width, height } = getComputedStyle(svg);
+      rules.push(`width:${width}`, `height:${height}`);
+      for (const name of ['viewBox', 'preserveAspectRatio']) {
+        if (svg.hasAttribute(name)) group.setAttribute(name, svg.getAttribute(name)!);
+      }
+    }
+    // From a hidden sheet, symbols are drawn but gradients, masks and the like aren't. So it stays hidden.
+    // Except in a hidden <g>: browsers do use what is in there.
+    let isHidden = false;
+    for (let node: Element | null = parent; node && !isHidden; node = parentOf(node)) {
+      isHidden = node.localName !== 'g' && getComputedStyle(node).display === 'none';
+    }
+    if (isHidden) rules.push('display:none');
+    group.style.cssText = rules.join(';');
+    sheet.append(group);
+    groups.set(parent, group);
+    return group;
+  };
+
+  const onUse: OnUse = (shape, id) => {
+    // In a shadow root inside the element. All it can use is in there too.
+    if (shape.getRootNode() !== root) return;
+    const part = root.getElementById(id);
+    if (!(part instanceof SVGElement) || element.contains(part) || part.contains(element)) return;
+    for (let node: Element | null = part; node; node = node.parentElement) if (added.has(node)) return;
+    added.add(part);
+    if (!sheet.parentNode) holder?.prepend(sheet);
+    // Not with `cloneNode()`: another capture can be waiting for that call.
+    const copy = document.importNode(part, true);
+    groupIn(parentOf(part)!).append(copy);
+    keepShapeStyles([part, ...part.querySelectorAll('*')], [copy, ...copy.querySelectorAll<SVGElement>('*')], onUse);
+  };
+
+  /** For everything in the element, right before it is copied. */
+  return (node: Node, caught: Element[]) => {
+    if (!(node instanceof Element)) return;
+    if (!holder && hasRoom(node)) onCopy(node, caught, (copy) => void (holder = copy));
+    if (!(node instanceof SVGSVGElement)) return;
+    onCopy(node, caught, (copy) => {
+      keepShapeStyles([...node.querySelectorAll('*')], [...copy.querySelectorAll<SVGElement>('*')], onUse);
+      const { filter, clipPath } = getComputedStyle(node);
+      idsIn(filter + clipPath).forEach((id) => onUse(node, id));
+    });
+  };
 };
 
 /**
@@ -498,14 +591,16 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
       const picture = measure(element);
       if (picture.isEmpty) return finishWithoutEffect();
       const caught: Element[] = [];
-      keepScroll(element, caught);
+      const keepSvgs = keepParts(element);
+      const beforeCopy = (node: Node) => {
+        keepScroll(node, caught);
+        keepSvgs(node, caught);
+        return true;
+      };
+      beforeCopy(element);
       const sourceCanvas = await toCanvas(element, {
         // Called for everything inside the element, right before it is copied.
-        filter: (node) => {
-          keepScroll(node, caught);
-          if (node instanceof SVGSVGElement) onCopy(node, caught, (copy) => keepShapeStyles(node, copy));
-          return true;
-        },
+        filter: beforeCopy,
         pixelRatio: dpr,
         width: element.offsetWidth,
         height: element.offsetHeight,
