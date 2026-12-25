@@ -1,6 +1,8 @@
 import Matter from 'matter-js';
 import {
+  STEP_MS,
   addBounds,
+  clamp,
   createLoop,
   createPolyBody,
   drawPolyBody,
@@ -15,6 +17,16 @@ type Pt = { x: number; y: number };
 const SLASH_TICKS = 7; // the blade crosses the element
 const HANG_TICKS = 26; // halves hover and slide apart along the cut, gravity off
 const GLOW_FADE_TICKS = 24;
+const STILL_TICKS = 20; // both halves still for this long: it's over
+
+// Big halves can teeter on a corner for seconds. Once both are down, time eases up to
+// this many times faster while they barely move. A real fall still runs at normal speed.
+const DOWN_RATE = 3;
+const DOWN_RAMP_TICKS = 60;
+const FALL_SPEED = 10; // px per tick, at the fastest corner
+// Matter's friction barely slows a body lying flat on the floor, so add our own.
+const FLOOR_DRAG = 0.055; // px per tick, every tick
+const STILL_SPEED = 0.1; // px per tick, at the fastest corner
 
 /** Split a convex polygon along the infinite line through `p` with direction `d`. */
 const splitPolygon = (poly: Pt[], p: Pt, d: Pt) => {
@@ -55,7 +67,9 @@ export const createSliceEngine = ({
   canvasHeight,
   onComplete,
 }: ShatterOptions): ShatterEngineInstance => {
-  const engine = Matter.Engine.create({ enableSleeping: true });
+  // No sleeping: Matter only looks at how fast the centre moves, so it can freeze a
+  // half that is still tipping over. `settle` below looks at the corners instead.
+  const engine = Matter.Engine.create({ enableSleeping: false });
   engine.gravity.y = 0;
   addBounds(engine, canvasWidth, canvasHeight);
 
@@ -93,6 +107,36 @@ export const createSliceEngine = ({
   let cutTick = -1;
   let glow = 0;
   let blade = 0; // 0..1 how far across the blade has travelled
+  let down = 0; // ticks since both halves came down
+  let still = 0; // ticks with nothing really moving
+  let rate = 1; // how fast time runs
+
+  const isTouching = (half: Matter.Body) =>
+    engine.pairs.list.some((p: Matter.Pair) => p.isActive && (p.bodyA === half || p.bodyB === half));
+  const isOnFloor = (half: Matter.Body) => half.bounds.max.y > canvasHeight - 1;
+  const cornerSpeed = ({ bounds, speed, angularSpeed }: Matter.Body) =>
+    speed + (angularSpeed * Math.hypot(bounds.max.x - bounds.min.x, bounds.max.y - bounds.min.y)) / 2;
+
+  /** Help the halves come to rest, and notice when they have. */
+  const settle = () => {
+    const moving = halves.filter((h) => !isBodyDone(h, canvasWidth, canvasHeight));
+    if (moving.some(isOnFloor) && moving.every(isTouching)) down++;
+    if (down > 0) {
+      for (const half of moving) {
+        const { x, y } = half.velocity;
+        const isGliding = isOnFloor(half) && Math.abs(y) < 0.1 && half.angularSpeed < 0.0005;
+        if (isGliding) Matter.Body.setVelocity(half, { x: x - clamp(x, -FLOOR_DRAG, FLOOR_DRAG), y });
+      }
+    }
+    const fastest = Math.max(0, ...moving.map(cornerSpeed));
+    // Count back instead of starting over, so a trembling half can't hold up the end.
+    still = fastest < STILL_SPEED ? still + 1 : Math.max(0, still - 1);
+
+    const hurry = Math.min(1, down / DOWN_RAMP_TICKS) * Math.max(0, 1 - fastest / FALL_SPEED);
+    // Slow back down before the end, so a last bit of creep fades out instead of stopping dead.
+    const limit = Math.max(1, Math.ceil(DOWN_RATE * (1 - still / STILL_TICKS)));
+    rate = Math.min(limit, 1 + (DOWN_RATE - 1) * hurry);
+  };
 
   const loop = createLoop({
     step: (tick) => {
@@ -124,7 +168,9 @@ export const createSliceEngine = ({
           Matter.Body.setAngularVelocity(half, (isUpper ? 1 : -1) * Math.sign(dir.x || 1) * (0.01 + Math.random() * 0.02));
         }
       }
-      Matter.Engine.update(engine, 1000 / 60);
+      const substeps = Math.ceil(rate);
+      for (let i = 0; i < substeps; i++) Matter.Engine.update(engine, (STEP_MS * rate) / substeps);
+      if (since > HANG_TICKS) settle();
     },
     draw: () => {
       ctx.clearRect(0, 0, canvasWidth, canvasHeight);
@@ -163,8 +209,8 @@ export const createSliceEngine = ({
         ctx.restore();
       }
     },
-    isSettled: () =>
-      cutTick >= 0 && glow === 0 && engine.gravity.y > 0 && halves.every((h) => isBodyDone(h, canvasWidth, canvasHeight)),
+    isSettled: () => still >= STILL_TICKS,
+    settleFrames: 1,
     onComplete,
   });
 
