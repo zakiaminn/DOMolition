@@ -92,7 +92,7 @@ While the UI is destroyed, changes to `opacity`, `pointerEvents` and `transition
 
 ## Physics Engines (Effects)
 
-DOMolition ships seven destruction engines, selected with `effect` (a prop on the wrapper, an option for `shatter()`). Try them all on the [live range](https://zakiaminn.github.io/DOMolition/).
+DOMolition ships seven destruction engines, selected with `effect` (a prop on the wrapper, an option for `shatter()`). Try them all on the [demo page](https://zakiaminn.github.io/DOMolition/).
 
 ### 1. The Glass Engine (`effect="glass"`)
 Simulates brittle fracture. The UI cracks first (Pre-Fracture Phase), holding tension for 250ms, before shattering into jagged, realistic glass shards using Voronoi tessellation and a deterministic jitter-grid for performance.
@@ -253,7 +253,7 @@ reader until `reset()`. If the destroyed UI had the focus, the focus is lost: af
 somewhere sensible, such as the next item in the list.
 
 If the user explicitly asks to see the animation anyway, for example through a "play anyway"
-control like the one on the [live range](https://zakiaminn.github.io/DOMolition/), pass
+control like the one on the [demo page](https://zakiaminn.github.io/DOMolition/), pass
 `reducedMotion="ignore"` (React) or `{ reducedMotion: 'ignore' }` (`shatter()`). Don't use it as a
 blanket default. To build that control, `prefersReducedMotion()` is exported:
 

@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "description": "Brand-kit test frontend for the DOMolition shatter engine.",
+  "description": "The demo page for DOMolition.",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

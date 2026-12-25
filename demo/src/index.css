@@ -1,307 +1,122 @@
-/* ============================================================
-   HOUSE BRAND KIT: "Sulfur on Chalk"  (ported from zakiportfolio)
-   Light is the default; dark is the override. Fonts are the
-   permanent trademark (Bricolage reads, Spline counts); the
-   chartreuse "Sulfur" is the house accent. Every token below is
-   the same one the portfolio ships, so this demo lives in the brand.
-   ============================================================ */
+/* DOMolition's own parts. Plain on purpose: the copied page is the thing to look at. */
+
+@font-face {
+  font-family: 'Archivo';
+  src: url('./fonts/archivo/Archivo-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+}
+
 :root {
+  --ink: #111;
+  --ink-2: #555;
+  --line: #d4d4d0;
+  --code: #f4f4f1;
+  /* Lines up with the copied page, which stops growing at 82.5rem. */
+  --gutter: max(16px, 3.5vw, calc((100vw - 82.5rem) / 2 + 3.5vw));
   color-scheme: light;
-  --bg: #FAFAF9;   --surface: #F1F1EE;   --surface-2: #E9E9E5;
-  --ink: #16160E;  --ink-2: #565448;     --ink-3: #78766A;
-  --rule: #E5E5E1; --rule-2: #D4D4CF;
-  --brand: #DCEC3A; --brand-ink: #6F7A00; --brand-fg: #16160E; --brand-wash: #EFF0CE;
-  --pos: #2E7D4F;  --neg: #B33A3A;       --focus: #8A9600;
 }
 
-/* Dark follows the device; no in-page toggle. Chalk above is the light default. */
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --bg: #0E0E0A;   --surface: #17170F;   --surface-2: #212118;
-    --ink: #EDEDE0;  --ink-2: #9C9A86;     --ink-3: #86846F;
-    --rule: #29291C; --rule-2: #3A3A29;
-    --brand: #DCEC3A; --brand-ink: #DCEC3A; --brand-fg: #14140A; --brand-wash: #23260F;
-    --pos: #55B37E;  --neg: #E8635E;       --focus: #DCEC3A;
-  }
-}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-* { box-sizing: border-box; }
-
-html {
-  font-family: "Bricolage Grotesque", "Helvetica Neue", Arial, sans-serif;
+body {
+  background: #fff;
+  color: var(--ink);
+  font: 400 1rem/1.5 'Archivo', 'Helvetica Neue', Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
-body {
-  margin: 0;
-  min-height: 100vh;
-  background-color: var(--bg);
-  color: var(--ink);
-  overflow-x: hidden;
-  /* Repaint the ground when the theme flips, so the switch reads as instant. */
-  transition: background-color 0.25s ease, color 0.25s ease;
+button, input { font: inherit; color: inherit; }
+a { color: inherit; font-weight: 700; text-decoration: none; }
+a:hover { text-decoration: underline; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
 }
 
-/* Figures ride the mono with tabular numbers so columns don't wobble. */
-.mono { font-family: "Spline Sans Mono", ui-monospace, "SF Mono", Menlo, monospace; }
-.tnum { font-variant-numeric: tabular-nums; }
-
-/* Selection is a brand fill with dark text on it. */
-::selection { background: var(--brand); color: var(--brand-fg); }
-
-/* ---- Signature flourishes (lifted from the portfolio) -------------------- */
-
-/* Grain: a subtle fractal-noise texture over the whole page. */
-.grain::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.35'/%3E%3C/svg%3E");
-  mix-blend-mode: multiply;
-  opacity: 0.055;
+/* Name, one sentence, links */
+.intro {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px 32px;
+  padding: 20px var(--gutter);
 }
-@media (prefers-color-scheme: dark) {
-  .grain::before { mix-blend-mode: overlay; opacity: 0.22; }
-}
+.intro h1 { font-size: 1.75rem; font-weight: 750; line-height: 1.1; letter-spacing: -0.02em; }
+.intro p { max-width: 62ch; text-wrap: pretty; }
+.intro nav { display: flex; gap: 20px; }
 
-/* The one signature move: a chunky chartreuse band swiped under a phrase. */
-.swipe {
-  background-image: linear-gradient(var(--brand), var(--brand));
-  background-repeat: no-repeat;
-  background-position: 0 92%;
-  background-size: 100% 0.24em;
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
+/* The controls. Above the effect canvas (z-index 10), so pieces fly behind them. */
+.controls {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px;
+  padding: 8px var(--gutter);
+  background: #fff; border-block: 1px solid var(--ink);
 }
-
-/* Halftone dot-grid, reused on card headers / dividers. */
-.dot-pattern {
-  background-image: radial-gradient(currentColor 1px, transparent 1.4px);
-  background-size: 7px 7px;
+.effects { display: flex; flex-wrap: wrap; border: 0; }
+.effects label { position: relative; cursor: pointer; }
+.effects input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.effects span {
+  display: flex; align-items: center; min-height: 40px; padding: 0 12px;
+  border-radius: 3px; text-transform: capitalize;
 }
+.effects label:hover span { background: var(--code); }
+.effects input:checked + span { background: var(--ink); color: #fff; }
+.effects input:focus-visible + span { outline: 3px solid var(--ink); outline-offset: 2px; }
 
-/* A brief, contained shake. The button teases what the engine does for real. */
-.shatter-fx:hover {
-  animation: shatter 0.28s cubic-bezier(.36,.07,.19,.97) 3;
+.actions { display: flex; gap: 8px; }
+.actions button, .install button {
+  min-height: 40px; padding: 0 14px;
+  background: #fff; border: 1px solid var(--ink); border-radius: 3px;
+  font-weight: 600; cursor: pointer;
 }
-@keyframes shatter {
-  0%   { transform: translate(0, 0) rotate(0deg); }
-  25%  { transform: translate(-1.5px, 1px) rotate(-0.4deg); }
-  50%  { transform: translate(1.5px, -1px) rotate(0.4deg); }
-  75%  { transform: translate(-1px, -1.5px) rotate(-0.3deg); }
-  100% { transform: translate(0, 0) rotate(0deg); }
+.actions button:hover:enabled, .install button:hover { background: var(--code); }
+.actions button:active:enabled, .install button:active { background: var(--line); }
+.actions button:disabled { color: #767676; border-color: var(--line); cursor: default; }
+
+.motion { width: 100%; font-size: 0.9375rem; }
+.motion button { background: none; border: 0; font-weight: 700; cursor: pointer; }
+.motion button:hover { text-decoration: underline; }
+
+/* A part of the copied page that breaks when clicked */
+.piece { position: relative; }
+.piece__button {
+  position: absolute; inset: 0; width: 100%;
+  background: none; border: 0; cursor: pointer;
 }
-
-/* ---- Page shell --------------------------------------------------------- */
-
-.page {
-  position: relative;
-  z-index: 2;                 /* over the grain */
-  max-width: 1040px;
-  margin: 0 auto;
-  padding: 40px 24px 96px;
+.piece__button:hover { outline: 3px solid var(--ink); outline-offset: 4px; }
+.piece__button:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
+.piece__button[data-phase='breaking'] { outline: none; cursor: default; }
+.piece__button span { font: 600 1rem/1.2 'Archivo', 'Helvetica Neue', Arial, sans-serif; opacity: 0; }
+.piece__button:hover span, .piece__button:focus-visible span { opacity: 1; }
+/* No hover on a touch screen, so the way back is always shown. */
+@media (hover: none) {
+  .piece__button:hover { outline: none; }
+  .piece__button span { opacity: 1; }
 }
 
-.topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 56px;
-}
+/* How to use it */
+.usage { padding: clamp(48px, 6vw, 88px) var(--gutter); border-top: 1px solid var(--ink); }
+.usage h2 { font-size: clamp(1.75rem, 3vw, 2.25rem); font-weight: 750; line-height: 1.1; letter-spacing: -0.02em; }
+.install { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 20px; }
+.install code { font-size: 1.125rem; }
+.install button { min-width: 5.5rem; }
+.samples { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; margin: 40px 0 32px; }
+.samples h3 { margin-bottom: 10px; font-size: 1.0625rem; font-weight: 700; }
+code, pre { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
+pre { height: calc(100% - 2.2rem); padding: 18px 20px; overflow-x: auto; background: var(--code); font-size: 0.875rem; line-height: 1.6; }
 
-/* Wordmark: chartreuse chip + the name, same shape language as the portfolio. */
-.wordmark { display: flex; align-items: center; gap: 10px; }
-.chip {
-  width: 30px; height: 30px;
-  display: grid; place-items: center;
-  background: var(--brand);
-  color: var(--brand-fg);
-  border-radius: 8px;
-  font-weight: 800;
-  font-size: 15px;
-}
-.wordmark b { font-size: 19px; font-weight: 800; letter-spacing: -0.02em; }
-.topbar .links { display: flex; gap: 18px; }
-.topbar .links a {
-  font-size: 12px;
-  color: var(--ink-3);
-  text-transform: uppercase;
-  letter-spacing: 0.14em;
-  text-decoration: none;
-  transition: color 0.15s ease;
-}
-.topbar .links a:hover { color: var(--ink); }
-.topbar .links a:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 4px; }
+.footer { padding: 24px var(--gutter) 40px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: 0.9375rem; }
 
-/* Install chip: the command, plus a one-click copy. */
-.install {
-  display: inline-flex; align-items: center; gap: 4px;
-  margin-top: 22px; padding: 4px 4px 4px 14px;
-  background: var(--surface); border: 1px solid var(--rule-2); border-radius: 10px;
+@media (max-width: 60rem) {
+  .intro { grid-template-columns: 1fr auto; }
+  .intro p { grid-column: 1 / -1; grid-row: 2; }
+  .samples { grid-template-columns: minmax(0, 1fr); }
+  pre { height: auto; }
 }
-.install code { font-size: 14px; color: var(--ink); }
-.install code::before { content: '$ '; color: var(--ink-3); }
-.install__copy {
-  appearance: none; cursor: pointer; font: inherit; font-size: 12px; font-weight: 700;
-  margin-left: 8px; padding: 6px 10px; border-radius: 7px; border: 0;
-  background: var(--surface-2); color: var(--ink-2);
-  min-width: 64px; transition: background 0.15s ease, color 0.15s ease;
-}
-.install__copy:hover { background: var(--brand); color: var(--brand-fg); }
-.install__copy:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-
-.hero { margin-bottom: 40px; }
-.hero .eyebrow {
-  font-size: 12px; letter-spacing: 0.18em; text-transform: uppercase;
-  color: var(--brand-ink); margin: 0 0 14px;
-}
-.hero h1 {
-  margin: 0 0 16px;
-  font-size: clamp(34px, 6vw, 58px);
-  line-height: 1.02;
-  letter-spacing: -0.03em;
-  font-weight: 800;
-}
-.hero p {
-  margin: 0;
-  max-width: 60ch;
-  color: var(--ink-2);
-  font-size: 17px;
-  line-height: 1.55;
-}
-
-/* ---- Control deck ------------------------------------------------------- */
-
-.deck {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  margin: 28px 0 24px;
-  padding: 14px;
-  background: var(--surface);
-  border: 1px solid var(--rule);
-  border-radius: 14px;
-}
-.deck .label {
-  font-size: 11px; text-transform: uppercase; letter-spacing: 0.14em;
-  color: var(--ink-3); margin-right: 2px;
-}
-
-/* Segmented control for the engines. Wraps on narrow screens rather than overflowing. */
-.segments { display: inline-flex; flex-wrap: wrap; max-width: 100%; background: var(--surface-2); border: 1px solid var(--rule-2); border-radius: 10px; padding: 3px; }
-.segments button {
-  appearance: none; border: 0; cursor: pointer;
-  background: transparent; color: var(--ink-2);
-  font: inherit; font-size: 13px; font-weight: 600;
-  padding: 7px 14px; border-radius: 8px;
-  transition: background 0.15s ease, color 0.15s ease;
-}
-.segments button[data-active="true"] { background: var(--bg); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,0.06); }
-
-.spacer { flex: 1 1 auto; }
-
-/* Buttons: the destructive one is a full brand fill, rebuild is a quiet outline. */
-.btn {
-  appearance: none; cursor: pointer; font: inherit; font-weight: 700;
-  font-size: 14px; padding: 10px 18px; border-radius: 10px;
-  border: 1px solid transparent; display: inline-flex; align-items: center; gap: 8px;
-  transition: transform 0.06s ease, filter 0.15s ease, opacity 0.15s ease;
-}
-.btn:active { transform: translateY(1px); }
-.btn:disabled { opacity: 0.45; cursor: not-allowed; }
-.btn-demolish { background: var(--brand); color: var(--brand-fg); }
-.btn-demolish:not(:disabled):hover { filter: brightness(0.96); }
-.btn-rebuild { background: transparent; color: var(--ink); border-color: var(--rule-2); }
-.btn-rebuild:not(:disabled):hover { background: var(--surface-2); }
-
-/* ---- The victim: a mock dashboard that gets blown apart ----------------- */
-
-.panel {
-  background: var(--surface);
-  border: 1px solid var(--rule);
-  border-radius: 16px;
-  overflow: hidden;
-}
-.panel__head {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 16px 20px;
-  border-bottom: 1px solid var(--rule);
-  color: var(--ink-3);
-}
-.panel__head .dot-pattern { width: 90px; height: 14px; opacity: 0.5; }
-.panel__title { display: flex; align-items: center; gap: 10px; color: var(--ink); }
-.panel__title b { font-weight: 700; letter-spacing: -0.01em; }
-.status {
-  font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase;
-  color: var(--pos); display: inline-flex; align-items: center; gap: 6px;
-}
-.status::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--pos); }
-
-.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--rule); }
-.stat { background: var(--surface); padding: 20px; }
-.stat .k { font-size: 12px; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.1em; }
-.stat .v { font-size: 30px; font-weight: 500; margin-top: 8px; letter-spacing: -0.02em; }
-.stat .d { font-size: 12px; margin-top: 6px; }
-.stat .up { color: var(--pos); }
-.stat .down { color: var(--neg); }
-
-.rows { padding: 8px 20px 20px; }
-.row {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 13px 0; border-bottom: 1px solid var(--rule);
-}
-.row:last-child { border-bottom: 0; }
-.row .name { font-weight: 600; }
-.row .sub { font-size: 12px; color: var(--ink-3); margin-top: 2px; }
-.pill {
-  font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px;
-  background: var(--brand-wash); color: var(--brand-ink);
-}
-
-/* Shown only when the OS asks for reduced motion. */
-.motion-note {
-  display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
-  margin: -8px 0 0; padding: 12px 14px;
-  background: var(--brand-wash); border: 1px solid var(--rule-2); border-radius: 12px;
-}
-.motion-note p { margin: 0; flex: 1 1 260px; font-size: 14px; line-height: 1.5; color: var(--ink-2); }
-.motion-note b { color: var(--ink); }
-.motion-note__toggle { flex: 0 0 auto; padding: 8px 14px; font-size: 13px; }
-.motion-note__toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-
-.footnote { margin-top: 28px; font-size: 13px; color: var(--ink-3); }
-.footnote code {
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
-  background: var(--surface-2); padding: 2px 6px; border-radius: 6px; color: var(--ink-2);
-}
-
-/* ---- Usage: the two ways in -------------------------------------------- */
-
-.usage { margin-top: 72px; }
-.usage h2 { margin: 0 0 16px; font-size: 24px; font-weight: 800; letter-spacing: -0.02em; }
-.usage__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.snippet {
-  min-width: 0;
-  background: var(--surface); border: 1px solid var(--rule); border-radius: 14px;
-  overflow: hidden;
-}
-.snippet__label {
-  font-size: 11px; text-transform: uppercase; letter-spacing: 0.12em; color: var(--ink-3);
-  padding: 12px 16px; border-bottom: 1px solid var(--rule);
-}
-.snippet pre {
-  margin: 0; padding: 16px; overflow-x: auto;
-  font-size: 13px; line-height: 1.6; color: var(--ink-2);
-}
-
-@media (max-width: 640px) {
-  .page { padding: 28px 16px 72px; }
-  .stats { grid-template-columns: 1fr; }
-  .deck { align-items: stretch; }
-  .usage__grid { grid-template-columns: 1fr; }
+@media (max-width: 32.5rem) {
+  .intro { padding-block: 16px; }
+  .effects span { padding: 0 8px; }
+  .actions { width: 100%; }
+  .actions button { flex: 1; padding: 0 8px; }
 }

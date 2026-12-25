@@ -1,0 +1,168 @@
+/*
+ * ZoneDocket's own styles for the parts copied here, in its daytime colours. Kept apart from the
+ * demo's styles, and all of it under .zd, so neither changes how the other looks.
+ */
+
+@font-face {
+  font-family: 'Public Sans';
+  src: url('./fonts/public-sans/PublicSans-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+.zd {
+  --zd-yellow: #f6d44a;
+  --zd-ink: #10241c;
+  --zd-ink-2: #4a4317;
+  --zd-field: #fffceb;
+  --zd-board: #070a09;
+  --zd-board-ink: #f4f1e8;
+  --zd-board-soft: #9fb3a8;
+  --zd-board-rule: #1e2a24;
+  --zd-ok: #5fcf98;
+  --zd-display: 'Archivo', 'Arial Narrow', 'Helvetica Neue', Arial, sans-serif;
+
+  background: var(--zd-yellow);
+  color: var(--zd-ink);
+  border-left: clamp(8px, 1.2vw, 16px) solid var(--zd-ink);
+  font-family: 'Public Sans', 'Helvetica Neue', Arial, sans-serif;
+  font-size: 1.0625rem;
+  line-height: 1.55;
+}
+
+/* What falls is a slab of the page, not only its letters. */
+.zd .piece__content { background: var(--zd-yellow); }
+
+.zd-wrap {
+  width: 100%;
+  max-width: 82.5rem;
+  margin-inline: auto;
+  padding-inline: max(16px, 3.5vw);
+}
+
+/* Header */
+.zd-header { border-bottom: 3px solid var(--zd-ink); }
+.zd-header .zd-wrap {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  min-height: 68px; padding-block: 8px;
+}
+.zd-mark { display: flex; align-items: center; gap: 11px; padding: 7px 0; }
+.zd-mark svg { display: block; flex: none; width: auto; height: 28px; }
+.zd-nav { display: flex; align-items: center; gap: 24px; font-size: 0.9375rem; font-weight: 600; }
+.zd-navlink { white-space: nowrap; }
+
+.zd-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 52px; padding: 0 20px;
+  background: var(--zd-ink); color: var(--zd-yellow);
+  font-family: var(--zd-display); font-size: 1.0625rem; font-weight: 800; font-stretch: 85%; line-height: 1.2;
+}
+.zd-btn-paper { min-height: 42px; padding: 0 16px; font-size: 1rem; }
+
+/* The sign */
+.zd-hero { padding: clamp(24px, 2.4vw, 32px) 0 clamp(48px, 6vw, 80px); }
+.zd h2 {
+  font-family: var(--zd-display); font-weight: 850; font-stretch: 66%;
+  line-height: 0.92; text-transform: uppercase; text-wrap: balance; overflow-wrap: break-word;
+}
+.zd-label-box { border: 3px solid var(--zd-ink); }
+.zd-label-box h2 {
+  padding: clamp(20px, 3.2vw, 44px) clamp(18px, 3.2vw, 44px) clamp(18px, 2.6vw, 36px);
+  font-size: clamp(2.9rem, 6.5vw, 5.25rem); word-spacing: 0.08em;
+}
+.zd-label-strip {
+  display: flex; flex-wrap: wrap; justify-content: space-between;
+  border-top: 3px solid var(--zd-ink);
+  font-family: var(--zd-display); font-size: clamp(1rem, 1.5vw, 1.25rem); font-weight: 700; font-stretch: 82%;
+}
+.zd-label-strip p { padding: 14px clamp(18px, 3.2vw, 44px); }
+.zd-label-strip .zd-label-day {
+  background: var(--zd-ink); color: var(--zd-yellow);
+  font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase;
+}
+
+/* Under the sign */
+.zd-hero-body {
+  display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: start;
+  gap: clamp(36px, 5vw, 72px); margin-top: clamp(28px, 3vw, 40px);
+}
+.zd-look, .zd-lede-piece { max-width: 40rem; }
+.zd-label { margin-bottom: 8px; font-size: 0.9375rem; font-weight: 700; }
+.zd-look-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
+.zd-input {
+  display: flex; align-items: center; min-height: 52px; padding: 0 14px;
+  background: var(--zd-field); color: #5d6b64; border: 2px solid var(--zd-ink);
+}
+.zd-fine { margin-top: 12px; color: var(--zd-ink-2); font-size: 0.875rem; }
+.zd-lede-piece { margin-top: 28px; }
+.zd-lede { font-size: clamp(1.05rem, 1.4vw, 1.1875rem); line-height: 1.6; }
+
+/* The hearings board */
+.zd-board-frame { padding: 10px; background: var(--zd-ink); }
+.zd-flapboard { padding: 14px 16px 6px; background: var(--zd-board); color: var(--zd-board-ink); }
+.zd-flapboard-top {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+  gap: 2px 16px; padding-bottom: 10px;
+}
+.zd-flapboard-title {
+  color: var(--zd-yellow); font-family: var(--zd-display); font-size: 1.375rem; font-weight: 850;
+  font-stretch: 68%; letter-spacing: 0.02em; text-transform: uppercase;
+}
+.zd-flapboard-week { color: #b9ccc1; font-size: 0.8125rem; }
+.zd-flapboard-heads, .zd-flaprow {
+  display: grid; grid-template-columns: 10px 6.5rem minmax(0, 1fr) 5.75rem; align-items: center; column-gap: 10px;
+}
+.zd-flapboard-heads {
+  padding-bottom: 6px; color: var(--zd-board-soft);
+  font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
+}
+.zd-flapboard-heads span:first-child { grid-column: 2; }
+.zd-flapboard-rows { list-style: none; }
+.zd-flaprow { padding: 10px 0; border-top: 1px solid var(--zd-board-rule); }
+.zd-lamp { width: 10px; height: 10px; border-radius: 50%; background: #2c3a33; }
+.zd-flaprow[data-coming] .zd-lamp { background: var(--zd-yellow); }
+.zd-flaprow-when { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+.zd-flap {
+  display: inline-block; max-width: 100%; padding: 1px 6px; overflow: hidden; vertical-align: top;
+  background: linear-gradient(#1d2421 0 49%, #000 49% 52%, #121715 52%); border-radius: 2px;
+  font-family: var(--zd-display); font-size: 1.125rem; font-weight: 800; font-stretch: 68%;
+  font-variant-numeric: tabular-nums; letter-spacing: 0.02em; line-height: 1.15; text-transform: uppercase;
+}
+.zd-flap-signal { background: var(--zd-yellow); color: var(--zd-ink); }
+.zd-flap-big { font-size: 1.375rem; font-weight: 850; font-stretch: 66%; overflow-wrap: break-word; }
+.zd-flaprow-where { min-width: 0; }
+.zd-flaprow-about { display: block; margin-top: 3px; color: var(--zd-board-soft); font-size: 0.75rem; line-height: 1.35; }
+.zd-flaprow-status .zd-flap { padding-inline: 0; background: none; color: var(--zd-ok); font-size: 1.0625rem; font-weight: 850; }
+
+/* Who it is for */
+.zd-section { padding-bottom: clamp(40px, 5vw, 76px); }
+.zd-readers-heading { width: fit-content; }
+.zd-section h2 { max-width: 18ch; font-size: clamp(2.4rem, 4.6vw, 4rem); }
+.zd-who { margin-top: clamp(28px, 3.5vw, 44px); border-top: 3px solid var(--zd-ink); list-style: none; }
+.zd-who li { border-bottom: 1px solid var(--zd-ink); }
+.zd-who-row { display: grid; grid-template-columns: minmax(0, 20rem) minmax(0, 1fr); gap: 8px 40px; padding: 22px 0; }
+.zd-who h3 {
+  font-family: var(--zd-display); font-size: clamp(1.5rem, 2.2vw, 1.875rem); font-weight: 850;
+  font-stretch: 74%; line-height: 1; text-transform: uppercase;
+}
+.zd-who p { max-width: 64ch; }
+
+@media (max-width: 68.75rem) {
+  .zd-hero-body { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 56rem) {
+  .zd-navlink { display: none; }
+}
+@media (max-width: 40rem) {
+  .zd-who-row { grid-template-columns: 1fr; gap: 4px; }
+}
+@media (max-width: 32.5rem) {
+  .zd-label-box h2 { font-size: clamp(2.5rem, 11.5vw, 3rem); }
+  .zd-label-strip p { width: 100%; }
+  .zd-look-row { grid-template-columns: minmax(0, 1fr); }
+  .zd-flapboard-heads { display: none; }
+  .zd-flaprow { grid-template-columns: 10px minmax(0, 1fr); row-gap: 6px; }
+  .zd-flaprow-when { flex-flow: wrap; align-items: center; gap: 4px; }
+  .zd-flaprow-where, .zd-flaprow-status { grid-column: 2; }
+  .zd-flaprow-status:empty { display: none; }
+}
