@@ -130,18 +130,31 @@ const measure = (element: HTMLElement) => {
   return { style, width, height, isEmpty: width < 1 || height < 1 };
 };
 
+/**
+ * Changes the copy that html-to-image makes of an element, without touching the page.
+ *
+ * It copies most elements with their own `cloneNode()`, then adds the styles and children.
+ * This steps in for that one call, which follows before the page gets a turn. For the
+ * others, such as a canvas, it never comes. So `caught` lists what to undo afterwards.
+ */
+const onCopy = <T extends Element>(node: T, caught: Element[], change: (copy: T) => void) => {
+  caught.push(node);
+  node.cloneNode = (deep) => {
+    Reflect.deleteProperty(node, 'cloneNode');
+    const copy = node.cloneNode(deep) as T;
+    change(copy);
+    return copy;
+  };
+};
+
 let scrollCopies = 0;
 
 /**
  * Makes the copy of a scrolled element start where the element is scrolled to.
  * Nothing can scroll a picture, but browsers go to a snap point by themselves. So the
  * copy gets one: a box as big as the part in view, where that part is.
- *
- * html-to-image copies most elements with their own `cloneNode()`, then adds the styles
- * and children. This steps in for that one call, which follows before the page gets a turn.
- * For the others, such as a canvas, it never comes. So `caught` lists what to undo afterwards.
  */
-const keepScroll = (node: Node, caught: HTMLElement[]) => {
+const keepScroll = (node: Node, caught: Element[]) => {
   if (!(node instanceof HTMLElement)) return;
   const { scrollLeft, scrollTop, clientWidth, clientHeight, offsetWidth, offsetHeight } = node;
   const own = getComputedStyle(node);
@@ -150,10 +163,7 @@ const keepScroll = (node: Node, caught: HTMLElement[]) => {
   const barWidth = offsetWidth - clientWidth - parseFloat(own.borderLeftWidth) - parseFloat(own.borderRightWidth);
   const barHeight = offsetHeight - clientHeight - parseFloat(own.borderTopWidth) - parseFloat(own.borderBottomWidth);
 
-  caught.push(node);
-  node.cloneNode = (deep) => {
-    Reflect.deleteProperty(node, 'cloneNode');
-    const copy = node.cloneNode(deep) as HTMLElement;
+  onCopy(node, caught, (copy) => {
     const id = (copy.dataset.domolitionScroll = String(scrollCopies++));
     // The copied width can leave out the scrollbar. And if there is none, the picture could still draw one.
     const rules =
@@ -171,8 +181,7 @@ const keepScroll = (node: Node, caught: HTMLElement[]) => {
     style.textContent = `[data-domolition-scroll="${id}"] { ${rules.join(' !important; ')} !important }
       [data-domolition-scroll] * { scroll-snap-align: none !important }`;
     copy.append(style);
-    return copy;
-  };
+  });
 };
 
 /**
@@ -375,7 +384,7 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
       const dpr = window.devicePixelRatio || 1;
       const picture = measure(element);
       if (picture.isEmpty) return finishWithoutEffect();
-      const caught: HTMLElement[] = [];
+      const caught: Element[] = [];
       keepScroll(element, caught);
       const sourceCanvas = await toCanvas(element, {
         // Called for everything inside the element, right before it is copied.
