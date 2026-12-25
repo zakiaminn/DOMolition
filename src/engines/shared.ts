@@ -110,6 +110,8 @@ export const createLoop = ({
       last = performance.now();
       // Take one step right away so the first painted frame already shows motion.
       step(tick++);
+      // And draw it: the element is hidden by now, so a frame without this would be blank.
+      draw();
       rafId = requestAnimationFrame(frame);
     },
     stop: () => {
