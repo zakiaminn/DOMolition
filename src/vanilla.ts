@@ -131,10 +131,11 @@ let scrollCopies = 0;
  * Nothing can scroll a picture, but browsers go to a snap point by themselves. So the
  * copy gets one: a box as big as the part in view, where that part is.
  *
- * html-to-image copies every element with its own `cloneNode()`, then adds the styles
+ * html-to-image copies most elements with their own `cloneNode()`, then adds the styles
  * and children. This steps in for that one call, which follows before the page gets a turn.
+ * For the others, such as a canvas, it never comes. So `caught` lists what to undo afterwards.
  */
-const keepScroll = (node: Node) => {
+const keepScroll = (node: Node, caught: HTMLElement[]) => {
   if (!(node instanceof HTMLElement)) return;
   const { scrollLeft, scrollTop, clientWidth, clientHeight, offsetWidth, offsetHeight } = node;
   const own = getComputedStyle(node);
@@ -143,6 +144,7 @@ const keepScroll = (node: Node) => {
   const barWidth = offsetWidth - clientWidth - parseFloat(own.borderLeftWidth) - parseFloat(own.borderRightWidth);
   const barHeight = offsetHeight - clientHeight - parseFloat(own.borderTopWidth) - parseFloat(own.borderBottomWidth);
 
+  caught.push(node);
   node.cloneNode = (deep) => {
     Reflect.deleteProperty(node, 'cloneNode');
     const copy = node.cloneNode(deep) as HTMLElement;
@@ -346,11 +348,12 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
       const dpr = window.devicePixelRatio || 1;
       const picture = measure(element);
       if (picture.isEmpty) return finishWithoutEffect();
-      keepScroll(element);
+      const caught: HTMLElement[] = [];
+      keepScroll(element, caught);
       const sourceCanvas = await toCanvas(element, {
         // Called for everything inside the element, right before it is copied.
         filter: (node) => {
-          keepScroll(node);
+          keepScroll(node, caught);
           return true;
         },
         pixelRatio: dpr,
@@ -367,7 +370,7 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
         onImageErrorHandler: (event) => {
           if (event instanceof Event && event.target instanceof HTMLImageElement) event.target.src = BLANK_IMAGE;
         },
-      });
+      }).finally(() => caught.forEach((node) => Reflect.deleteProperty(node, 'cloneNode')));
       if (isReset) return;
 
       // 2. The swap: hide the real element but keep it in the layout.

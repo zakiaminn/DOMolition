@@ -98,3 +98,31 @@ test('the page is not touched while the picture of a scrolled list is taken', as
   expect(after.seen.filter((change) => !/^attributes (style|inert)$/.test(change))).toEqual([]);
   expect(after).toMatchObject({ left: 130, top: 75, copy: true });
 });
+
+for (const outcome of ['worked', 'failed'] as const) {
+  test(`no element keeps our cloneNode() after a capture that ${outcome}`, async ({ render, page, otherSite }) => {
+    // html-to-image copies these two without calling their cloneNode().
+    const target = await render(`
+      <div id="target" class="list" style="${LIST}">
+        <iframe style="overflow: auto; width: 50px; height: 50px"></iframe>
+        <canvas style="overflow: auto" width="50" height="50"></canvas>
+        <img src="${otherSite}/image.svg" width="40" height="40">
+        ${ROWS}
+      </div>`);
+    await scroll(page, '.list', 0, 75);
+    if (outcome === 'failed') {
+      // With an image from another site drawn on it, a canvas can't be read.
+      await page.locator('canvas').evaluate((canvas) =>
+        (canvas as HTMLCanvasElement).getContext('2d')!.drawImage(document.querySelector('img')!, 0, 0)
+      );
+    }
+
+    const run = await shatter(target);
+    if (outcome === 'failed') await expect(run.finished()).rejects.toThrow();
+    else await run.canvas();
+    const kept = await target.evaluate((element) =>
+      [element, ...element.querySelectorAll('*')].filter((node) => Object.hasOwn(node, 'cloneNode')).map((node) => node.tagName)
+    );
+    expect(kept).toEqual([]);
+  });
+}
