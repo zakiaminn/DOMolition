@@ -196,17 +196,17 @@ export const differentPixels = (page: Page, before: Buffer, after: Buffer, toler
  * Plays the effect and checks that the page looks the same as before. That means the picture is
  * exactly over the hidden element, with nothing on top of it.
  *
- * `isSlanted` is for edges that don't go straight across or down. Not every browser smooths these the
- * same in a picture, so there only big differences count, and a few of them are fine.
+ * `isSmoothed` is for letters, and for edges that don't go straight across or down. Not every browser smooths
+ * these the same in a picture, so there only big differences count, and a few of them are fine.
  */
-export const expectSameLook = async (page: Page, target: Locator, { isSlanted = false } = {}) => {
+export const expectSameLook = async (page: Page, target: Locator, { isSmoothed = false } = {}) => {
   await freezeWithoutCracks(page);
   const before = await page.screenshot();
   const run = await shatter(target);
   await run.canvas();
   await expect(target).toHaveCSS('opacity', '0');
-  const different = await differentPixels(page, before, await page.screenshot(), isSlanted ? 128 : 8);
-  expect(different).toBeLessThanOrEqual(isSlanted ? 500 : 0);
+  const different = await differentPixels(page, before, await page.screenshot(), isSmoothed ? 128 : 8);
+  expect(different).toBeLessThanOrEqual(isSmoothed ? 500 : 0);
 };
 
 type Fixtures = {

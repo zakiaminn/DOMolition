@@ -201,17 +201,46 @@ const measure = (element: Target) => {
  * It copies most elements with their own `cloneNode()`, then adds the styles and children.
  * This steps in for that one call, which follows before the page gets a turn. For the
  * others, such as a canvas, it never comes. So `caught` lists what to undo afterwards.
+ * `change` can also return another element, to use instead of the copy.
  */
-const onCopy = <T extends Element>(node: T, caught: Element[], change: (copy: T) => void) => {
+const onCopy = <T extends Element>(node: T, caught: Element[], change: (copy: T) => Element | void) => {
   caught.push(node);
   // The browser's own, or that of an earlier `onCopy`.
   const clone = node.cloneNode;
   node.cloneNode = (deep) => {
     Reflect.deleteProperty(node, 'cloneNode');
     const copy = clone.call(node, deep) as T;
-    change(copy);
-    return copy;
+    return change(copy) ?? copy;
   };
+};
+
+/**
+ * Makes the copy of a text field start where its text is scrolled to. Nothing can go in there,
+ * but it is only one line, so it can start further back.
+ */
+const keepTextInView = (field: HTMLInputElement, caught: Element[]) => {
+  const { scrollLeft } = field;
+  const { textIndent, fontSize } = getComputedStyle(field);
+  onCopy(field, caught, (copy) => {
+    // The last thing html-to-image does, after the styles.
+    copy.setAttribute = (name, value) => {
+      HTMLElement.prototype.setAttribute.call(copy, name, value);
+      // It makes text a little smaller, which adds up over a long line.
+      if (name === 'value') Object.assign(copy.style, { fontSize, textIndent: `calc(${textIndent} - ${Math.abs(scrollLeft)}px)` });
+    };
+  });
+};
+
+/**
+ * The options of a scrolled list that are above the part in view, in WebKit. It draws the options
+ * by itself, always from the first, so these have to be left out of the copy.
+ */
+const optionsAbove = (list: HTMLSelectElement) => {
+  // Other browsers have a real box for each option, which can scroll like anything else.
+  const options = [...list.querySelectorAll<HTMLElement>('option, optgroup')].filter((option) => !option.offsetHeight);
+  const count = Math.round((list.scrollTop / list.scrollHeight) * options.length);
+  // A group that is partly in view has to stay.
+  return options.slice(0, count).filter((option) => !option.contains(options[count]));
 };
 
 let scrollCopies = 0;
@@ -220,17 +249,22 @@ let scrollCopies = 0;
  * Makes the copy of a scrolled element start where the element is scrolled to.
  * Nothing can scroll a picture, but browsers go to a snap point by themselves. So the
  * copy gets one: a box as big as the part in view, where that part is.
+ * What shouldn't be copied at all is added to `skipped`.
  */
-const keepScroll = (node: Node, caught: Element[]) => {
+const keepScroll = (node: Node, caught: Element[], skipped: Set<Node>) => {
   if (!(node instanceof HTMLElement)) return;
   const { scrollLeft, scrollTop, clientWidth, clientHeight, offsetWidth, offsetHeight } = node;
   const own = getComputedStyle(node);
   const isScrolled = scrollLeft !== 0 || scrollTop !== 0;
-  if (!isScrolled && !/auto|scroll/.test(own.overflow)) return;
+  const isTextarea = node instanceof HTMLTextAreaElement;
+  const isField = node instanceof HTMLInputElement;
+  if (!isScrolled && (isTextarea || isField || !/auto|scroll/.test(own.overflow))) return;
+  if (isField) return keepTextInView(node, caught);
+  if (node instanceof HTMLSelectElement) optionsAbove(node).forEach((option) => skipped.add(option));
   const barWidth = offsetWidth - clientWidth - parseFloat(own.borderLeftWidth) - parseFloat(own.borderRightWidth);
   const barHeight = offsetHeight - clientHeight - parseFloat(own.borderTopWidth) - parseFloat(own.borderBottomWidth);
 
-  onCopy(node, caught, (copy) => {
+  const addScroll = (copy: HTMLElement) => {
     const id = (copy.dataset.domolitionScroll = String(scrollCopies++));
     // The copied width can leave out the scrollbar. And if there is none, the picture could still draw one.
     const rules =
@@ -248,6 +282,21 @@ const keepScroll = (node: Node, caught: Element[]) => {
     style.textContent = `[data-domolition-scroll="${id}"] { ${rules.join(' !important; ')} !important }
       [data-domolition-scroll] * { scroll-snap-align: none !important }`;
     copy.append(style);
+  };
+
+  if (!isTextarea) return onCopy(node, caught, addScroll);
+  // Nothing but text can go in a <textarea>, so its copy is a <div>. It gets the same styles.
+  onCopy(node, caught, () => {
+    const copy = document.createElement('div');
+    // The last thing html-to-image does is fill in the text. It would take it for HTML here.
+    Object.defineProperty(copy, 'innerHTML', {
+      set: () => {
+        copy.textContent = node.value;
+        copy.style.fontSize = own.fontSize;
+        addScroll(copy);
+      },
+    });
+    return copy;
   });
 };
 
@@ -674,11 +723,12 @@ export const shatter = (element: Target, config: ShatterConfig = {}): ShatterHan
       const picture = measure(element);
       if (picture.isEmpty) return finishWithoutEffect();
       const caught: Element[] = [];
+      const skipped = new Set<Node>();
       const keepSvgs = keepParts(element);
       const beforeCopy = (node: Node) => {
-        keepScroll(node, caught);
+        keepScroll(node, caught, skipped);
         keepSvgs(node, caught);
-        return true;
+        return !skipped.has(node);
       };
       beforeCopy(element);
       const sourceCanvas = await toCanvas(element as HTMLElement, {

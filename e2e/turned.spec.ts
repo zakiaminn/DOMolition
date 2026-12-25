@@ -35,7 +35,7 @@ const turned: Record<string, string> = {
 
 for (const [name, html] of Object.entries(turned)) {
   test(`looks the same as on screen: an element ${name}`, async ({ render, page }) => {
-    await expectSameLook(page, await render(html), { isSlanted: true });
+    await expectSameLook(page, await render(html), { isSmoothed: true });
   });
 }
 
