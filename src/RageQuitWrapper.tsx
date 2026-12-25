@@ -72,7 +72,11 @@ export const RageQuitWrapper = forwardRef<RageQuitRef, RageQuitWrapperProps>(
         onComplete: () => latest.current.onShatterComplete?.(),
       });
       handleRef.current = handle;
-      handle.finished.catch((error) => console.error('DOMolition Capture Failed:', error));
+      handle.finished.catch((error) => {
+        console.error('DOMolition Capture Failed:', error);
+        // The UI is back on screen, so be ready for the next trigger.
+        if (handleRef.current === handle) setShattered(false);
+      });
 
       return () => {
         handle.reset();
