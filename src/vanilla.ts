@@ -704,10 +704,10 @@ export const shatter = (element: Target, config: ShatterConfig = {}): ShatterHan
       // 2. The swap: hide the real element but keep it in the layout.
       const now = measure(element);
       if (now.isEmpty) return finishWithoutEffect();
-      let { left, top, width, height } = now;
-      if (picture.outline || now.outline) {
+      let { left, top, width, height, outline } = now;
+      if (picture.outline || outline) {
         // It can still be turning. Then the box around it changes, but its middle doesn't.
-        ({ width, height } = picture);
+        ({ width, height, outline } = picture);
         left = picture.left + now.middle.x - picture.middle.x;
         top = picture.top + now.middle.y - picture.middle.y;
       }
@@ -752,6 +752,7 @@ export const shatter = (element: Target, config: ShatterConfig = {}): ShatterHan
         startY: top,
         canvasWidth,
         canvasHeight,
+        outline,
         onGone: resolveGone,
         onComplete: (settled) => {
           if (isReset) return;

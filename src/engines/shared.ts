@@ -1,5 +1,7 @@
 import Matter from 'matter-js';
 
+export type Point = { x: number; y: number };
+
 // Configuration every engine receives. Mostly passed down from the React wrapper.
 export interface ShatterOptions {
   width: number;
@@ -13,6 +15,11 @@ export interface ShatterOptions {
   startY: number;
   canvasWidth: number;
   canvasHeight: number;
+  /**
+   * The corners of an element that is rotated or skewed, in order, in element-local CSS px.
+   * The bitmap is a box around it then, with nothing in its corners.
+   */
+  outline?: Point[];
   /** Called once, when the picture has clearly broken up. The effect plays on. */
   onGone?: () => void;
   /** `settled` is false when the time limit cut the effect off, so pieces may still be showing. */
@@ -145,10 +152,16 @@ export const isBodyDone = (body: Matter.Body, canvasWidth: number, canvasHeight:
 
 /**
  * Pieces that start entirely below the viewport would spawn inside the floor
- * and get flung out. Nobody can see them anyway, so drop them.
+ * and get flung out. Nobody can see them anyway, so drop them. The same goes for
+ * pieces next to a rotated element: the rubble would lie on something invisible.
  */
-export const keepVisible = (bodies: Matter.Body[], canvasHeight: number) =>
-  bodies.filter((b) => b.bounds.min.y < canvasHeight);
+export const keepVisible = (
+  bodies: Matter.Body[],
+  { canvasHeight, outline, startX, startY }: Pick<ShatterOptions, 'canvasHeight' | 'outline' | 'startX' | 'startY'>
+) => {
+  const shape = outline && createPolyBody(outline, startX, startY);
+  return bodies.filter((b) => b.bounds.min.y < canvasHeight && (!shape || Matter.Collision.collides(b, shape)));
+};
 
 /** Pixels in the captured bitmap per CSS pixel of the element. */
 export const sourceScale = (sourceCanvas: HTMLCanvasElement, width: number, height: number) => ({

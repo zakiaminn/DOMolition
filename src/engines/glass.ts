@@ -6,6 +6,7 @@ import {
   createPolyBody,
   drawPolyBody,
   isBodyDone,
+  keepVisible,
   seededRandom,
   type ShatterEngineInstance,
   type ShatterOptions,
@@ -91,25 +92,15 @@ export const drawGlassCracks = (
 };
 
 // Brittle fracture: cracks appear, hold for a beat, then the pane shatters.
-export const createGlassEngine = ({
-  width,
-  height,
-  shardCount = 150,
-  sourceCanvas,
-  ctx,
-  startX,
-  startY,
-  canvasWidth,
-  canvasHeight,
-  onGone,
-  onComplete,
-}: ShatterOptions): ShatterEngineInstance => {
+export const createGlassEngine = (opts: ShatterOptions): ShatterEngineInstance => {
+  const { width, height, shardCount = 150, sourceCanvas, ctx, startX, startY, canvasWidth, canvasHeight, outline, onGone, onComplete } = opts;
+
   const engine = Matter.Engine.create({ enableSleeping: true });
   engine.gravity.y = 1;
   addBounds(engine, canvasWidth, canvasHeight);
 
   const { voronoi, actualCount } = buildVoronoi(width, height, shardCount);
-  const bodies: Matter.Body[] = [];
+  const shards: Matter.Body[] = [];
   for (let i = 0; i < actualCount; i++) {
     const polygon = voronoi.cellPolygon(i);
     if (!polygon) continue;
@@ -121,8 +112,9 @@ export const createGlassEngine = ({
       density: 0.05,
       frictionAir: 0.01, // A little drag keeps shards from tunnelling at terminal velocity
     });
-    if (body && body.bounds.min.y < canvasHeight) bodies.push(body);
+    if (body) shards.push(body);
   }
+  const bodies = keepVisible(shards, opts);
 
   const centerX = startX + width / 2;
   const centerY = startY + height / 2;
@@ -161,7 +153,14 @@ export const createGlassEngine = ({
       // Pre-fracture: show the intact UI with cracks drawn over it, then let go.
       ctx.clearRect(0, 0, canvasWidth, canvasHeight);
       ctx.drawImage(sourceCanvas, startX, startY, width, height);
+      ctx.save();
+      if (outline) {
+        ctx.beginPath();
+        for (const { x, y } of outline) ctx.lineTo(startX + x, startY + y);
+        ctx.clip();
+      }
       drawGlassCracks(ctx, width, height, shardCount, startX, startY);
+      ctx.restore();
       fractureTimer = setTimeout(() => {
         Matter.Composite.add(engine.world, bodies);
         blast();

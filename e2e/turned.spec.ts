@@ -1,3 +1,4 @@
+import type { DestructionEffect } from '../src/vanilla';
 import { differentPixels, expect, expectSameLook, freezeWithoutCracks, shatter, test } from './helpers';
 
 // Two blocks in opposite corners, so any shift or cut-off corner shows.
@@ -75,3 +76,23 @@ test('a shadow around a turned element is not cut off in a box around it', async
   // The corners of the picture, which the element itself doesn't reach.
   expect(await run.filled({ x, y, width: 50, height: 50 })).toBe(0);
 });
+
+test('glass has no cracks next to a turned element', async ({ render }) => {
+  const target = await render(inside('', card('rotate: 45deg')));
+  const { x, y, width, height } = (await target.boundingBox())!;
+  const run = await shatter(target);
+  expect(await run.filled({ x, y, width: 50, height: 50 })).toBe(0);
+  expect(await run.filled({ x: x + width - 50, y: y + height - 50, width: 50, height: 50 })).toBe(0);
+  expect(await run.filled({ x: x + width / 2 - 25, y: y + height / 2 - 25, width: 50, height: 50 })).toBe(1);
+});
+
+const EFFECTS: DestructionEffect[] = ['grid', 'glass', 'implode', 'collapse', 'slice', 'melt', 'disintegrate'];
+for (const effect of EFFECTS) {
+  test(`${effect} plays to the end on a turned element`, async ({ render }) => {
+    // Long and thin: most of the picture around it is empty.
+    const target = await render(inside('', card('height: 30px; overflow: hidden; rotate: 45deg')));
+    const run = await shatter(target, { effect });
+    await run.finished();
+    expect(await run.completions()).toBe(1);
+  });
+}
