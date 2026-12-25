@@ -59,24 +59,114 @@ export const prefersReducedMotion = () =>
   typeof window.matchMedia === 'function' &&
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/** The element around this one. Also out of slots and shadow roots: dialog components keep their <dialog> in there. */
+const parentOf = (node: Element): Element | null => {
+  const root = node.getRootNode();
+  return node.assignedSlot ?? node.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+};
+
+/** True when a transform rotates or skews, and not only moves and scales. */
+const isTurned = ({ m12, m13, m21, m23 }: DOMMatrix) => [m12, m13, m21, m23].some((value) => Math.abs(value) > 1e-6);
+
+/** True when the `rotate` property is used. Older browsers don't have it. */
+const hasRotate = ({ rotate }: CSSStyleDeclaration) => !!rotate && rotate !== 'none';
+
 /**
- * Style overrides for the copy we take the picture of. It has to sit at the top
- * left of its own picture, so anything that moves the element around the page
- * (margin, offsets, translation) is dropped, or it would slide out of frame.
- * Rotation and scale stay: they are part of how the element looks.
+ * How to take the picture: its size on screen, and style overrides for the copy
+ * we take it of. The copy has to sit at the top left of its own picture, so anything
+ * that moves the element around the page (margin, offsets, translation) is dropped,
+ * or it would slide out of frame. Rotation stays: it is part of how the element looks.
  */
-const captureStyle = (element: HTMLElement): Partial<CSSStyleDeclaration> => {
-  const { position, transform } = getComputedStyle(element);
-  const style: Partial<CSSStyleDeclaration> = { margin: '0', inset: 'auto', translate: 'none' };
+const measure = (element: HTMLElement) => {
+  const { offsetWidth, offsetHeight } = element;
+  const own = getComputedStyle(element);
+  const matrix = new DOMMatrix(own.transform);
+  matrix.m41 = 0;
+  matrix.m42 = 0;
+  const style: Partial<CSSStyleDeclaration> = {
+    margin: '0',
+    inset: 'auto',
+    translate: 'none',
+    // html-to-image would set these to the size of the picture, which includes the padding.
+    width: own.width,
+    height: own.height,
+  };
   // Still positioned, so absolutely positioned children keep their anchor.
-  if (position !== 'static') style.position = 'relative';
-  if (transform !== 'none') {
-    const matrix = new DOMMatrix(transform);
-    matrix.m41 = 0;
-    matrix.m42 = 0;
-    style.transform = matrix.toString();
+  if (own.position !== 'static') style.position = 'relative';
+
+  // Inside something rotated or skewed, there is no telling how far the element is scaled.
+  let isScaleKnown = !hasRotate(own);
+  for (let node = parentOf(element); node && isScaleKnown; node = parentOf(node)) {
+    const around = getComputedStyle(node);
+    isScaleKnown = !hasRotate(around) && !isTurned(new DOMMatrix(around.transform));
   }
-  return style;
+  let scaleX = 1;
+  let scaleY = 1;
+  if (isScaleKnown) {
+    // The picture is taken at the size on screen, so the copy itself isn't scaled or zoomed.
+    style.scale = 'none';
+    style.zoom = '1';
+    if (!isTurned(matrix)) {
+      // Mirroring stays.
+      matrix.m11 = matrix.m11 < 0 ? -1 : 1;
+      matrix.m22 = matrix.m22 < 0 ? -1 : 1;
+    }
+    const { width, height } = element.getBoundingClientRect();
+    // Layout sizes are rounded, so a difference of less than a pixel isn't a scale.
+    const ratio = (shown: number, laidOut: number) => (Math.abs(shown - laidOut) < 1 ? 1 : shown / laidOut);
+    const { m11, m12, m21, m22 } = matrix;
+    scaleX = ratio(width, Math.abs(m11) * offsetWidth + Math.abs(m21) * offsetHeight);
+    scaleY = ratio(height, Math.abs(m12) * offsetWidth + Math.abs(m22) * offsetHeight);
+  }
+  if (own.transform !== 'none') style.transform = matrix.toString();
+  const width = offsetWidth * scaleX;
+  const height = offsetHeight * scaleY;
+  return { style, width, height, isEmpty: width < 1 || height < 1 };
+};
+
+let scrollCopies = 0;
+
+/**
+ * Makes the copy of a scrolled element start where the element is scrolled to.
+ * Nothing can scroll a picture, but browsers go to a snap point by themselves. So the
+ * copy gets one: a box as big as the part in view, where that part is.
+ *
+ * html-to-image copies most elements with their own `cloneNode()`, then adds the styles
+ * and children. This steps in for that one call, which follows before the page gets a turn.
+ * For the others, such as a canvas, it never comes. So `caught` lists what to undo afterwards.
+ */
+const keepScroll = (node: Node, caught: HTMLElement[]) => {
+  if (!(node instanceof HTMLElement)) return;
+  const { scrollLeft, scrollTop, clientWidth, clientHeight, offsetWidth, offsetHeight } = node;
+  const own = getComputedStyle(node);
+  const isScrolled = scrollLeft !== 0 || scrollTop !== 0;
+  if (!isScrolled && !/auto|scroll/.test(own.overflow)) return;
+  const barWidth = offsetWidth - clientWidth - parseFloat(own.borderLeftWidth) - parseFloat(own.borderRightWidth);
+  const barHeight = offsetHeight - clientHeight - parseFloat(own.borderTopWidth) - parseFloat(own.borderBottomWidth);
+
+  caught.push(node);
+  node.cloneNode = (deep) => {
+    Reflect.deleteProperty(node, 'cloneNode');
+    const copy = node.cloneNode(deep) as HTMLElement;
+    const id = (copy.dataset.domolitionScroll = String(scrollCopies++));
+    // The copied width can leave out the scrollbar. And if there is none, the picture could still draw one.
+    const rules =
+      barWidth >= 1 || barHeight >= 1
+        ? ['box-sizing: border-box', `width: ${offsetWidth}px`, `height: ${offsetHeight}px`]
+        : ['overflow: hidden'];
+    if (isScrolled) {
+      rules.push('scroll-snap-type: both mandatory', 'scroll-padding: 0', 'scroll-behavior: auto');
+      if (own.position === 'static') rules.push('position: relative', 'inset: auto');
+      const view = document.createElement('div');
+      view.style.cssText = `position: absolute; left: ${scrollLeft}px; top: ${scrollTop}px; width: ${clientWidth}px; height: ${clientHeight}px; scroll-snap-align: start !important`;
+      copy.append(view);
+    }
+    const style = document.createElement('style');
+    style.textContent = `[data-domolition-scroll="${id}"] { ${rules.join(' !important; ')} !important }
+      [data-domolition-scroll] * { scroll-snap-align: none !important }`;
+    copy.append(style);
+    return copy;
+  };
 };
 
 /**
@@ -86,13 +176,9 @@ const captureStyle = (element: HTMLElement): Partial<CSSStyleDeclaration> => {
  */
 const isInTopLayer = (element: HTMLElement) => {
   if (!window.CSS?.supports?.('selector(:popover-open)')) return false;
-  let node: Element | null = element;
   // Stops at <body>: the canvas goes in there, so a fullscreen page holds it already.
-  while (node && node !== document.body) {
+  for (let node: Element | null = element; node && node !== document.body; node = parentOf(node)) {
     if (node.matches(':modal, :popover-open, :fullscreen')) return true;
-    // Also out of slots and shadow roots: dialog components keep their <dialog> in there.
-    const root = node.getRootNode();
-    node = node.assignedSlot ?? node.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
   }
   return false;
 };
@@ -171,7 +257,9 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
     rejectFinished = rej;
   });
 
-  const hideElement = () => {
+  // At once, unless asked otherwise: the element's own transition would fade it out under the pieces.
+  const hideElement = (transition = 'none') => {
+    element.style.transition = transition;
     element.style.opacity = '0';
     element.style.pointerEvents = 'none';
     // Can't be seen, so it shouldn't be focused or read out either.
@@ -214,6 +302,12 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
     if (clearRubbleAfter != null && canvas) fadeTimer = setTimeout(() => fadeCanvas(), clearRubbleAfter);
   };
 
+  // Not on screen (`display: none`, a closed dialog), so there is nothing to destroy.
+  const finishWithoutEffect = () => {
+    hideElement();
+    finish();
+  };
+
   const restore = () => {
     isReset = true;
     running.delete(element);
@@ -241,8 +335,7 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
   // opacity fade (no movement) makes it read as intentional rather than broken.
   // We still report completion so app state stays consistent.
   if (reducedMotion === 'respect' && prefersReducedMotion()) {
-    element.style.transition = `opacity ${REDUCED_MOTION_FADE_MS}ms ease`;
-    hideElement();
+    hideElement(`opacity ${REDUCED_MOTION_FADE_MS}ms ease`);
     fadeTimer = setTimeout(() => {
       if (!isReset) finish();
     }, REDUCED_MOTION_FADE_MS);
@@ -253,9 +346,22 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
     try {
       // 1. Capture: take a high-fidelity picture of the element.
       const dpr = window.devicePixelRatio || 1;
+      const picture = measure(element);
+      if (picture.isEmpty) return finishWithoutEffect();
+      const caught: HTMLElement[] = [];
+      keepScroll(element, caught);
       const sourceCanvas = await toCanvas(element, {
+        // Called for everything inside the element, right before it is copied.
+        filter: (node) => {
+          keepScroll(node, caught);
+          return true;
+        },
         pixelRatio: dpr,
-        style: captureStyle(element),
+        width: element.offsetWidth,
+        height: element.offsetHeight,
+        canvasWidth: picture.width,
+        canvasHeight: picture.height,
+        style: picture.style,
         // Images are remembered by address. Without this the part after `?` is left out,
         // and `/avatar?id=2` is drawn as `/avatar?id=1`.
         includeQueryParams: true,
@@ -264,13 +370,13 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
         onImageErrorHandler: (event) => {
           if (event instanceof Event && event.target instanceof HTMLImageElement) event.target.src = BLANK_IMAGE;
         },
-      });
+      }).finally(() => caught.forEach((node) => Reflect.deleteProperty(node, 'cloneNode')));
       if (isReset) return;
 
       // 2. The swap: hide the real element but keep it in the layout.
       const rect = element.getBoundingClientRect();
-      const width = element.offsetWidth;
-      const height = element.offsetHeight;
+      const { width, height, isEmpty } = measure(element);
+      if (isEmpty) return finishWithoutEffect();
       const canvasWidth = window.innerWidth;
       const canvasHeight = window.innerHeight;
 
