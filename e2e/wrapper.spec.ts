@@ -47,6 +47,12 @@ for (const strict of [false, true]) {
       expect(await canvasesEver(page)).toBe(1);
     });
 
+    test('a trigger as soon as the wrapper is on the page plays one effect', async ({ page }) => {
+      await renderApp(page, { strict, triggerAtOnce: true, clearRubbleAfter: 50 });
+      await expect.poll(() => calls(page)).toEqual(['onGone']);
+      expect(await canvasesEver(page)).toBe(1);
+    });
+
     test('isShattered from the start plays one effect and calls each callback once', async ({ page }) => {
       await renderApp(page, { strict, isShattered: true, effect: 'slice', clearRubbleAfter: 50 });
       await expect(canvas(page)).toHaveCount(1);
