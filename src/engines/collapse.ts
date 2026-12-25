@@ -14,6 +14,8 @@ import {
 
 // How long the building rumbles before the charges go.
 const RUMBLE_MS = 320;
+// The top gives way last. Before that, half of it still stands.
+const GONE_TICKS = 60;
 const MAX_DUST = 160;
 
 interface Dust {
@@ -32,7 +34,7 @@ interface Dust {
  * footprint with a puff of dust where the rubble lands.
  */
 export const createCollapseEngine = (opts: ShatterOptions): ShatterEngineInstance => {
-  const { width, rows = 10, cols = 8, sourceCanvas, ctx, startX, canvasWidth, canvasHeight, onComplete } = opts;
+  const { width, rows = 10, cols = 8, sourceCanvas, ctx, startX, canvasWidth, canvasHeight, onGone, onComplete } = opts;
 
   const engine = Matter.Engine.create({ enableSleeping: true });
   engine.gravity.y = 1;
@@ -142,6 +144,8 @@ export const createCollapseEngine = (opts: ShatterOptions): ShatterEngineInstanc
       nextRelease === schedule.length &&
       dust.length === 0 &&
       bodies.every((b) => isBodyDone(b, canvasWidth, canvasHeight)),
+    goneAt: GONE_TICKS,
+    onGone,
     onComplete,
   });
 

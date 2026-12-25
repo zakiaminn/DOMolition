@@ -4,6 +4,8 @@ import { clamp, createLoop, sourceScale, type ShatterEngineInstance, type Shatte
 const MAX_PARTICLES = 9000;
 // How long the dissolve front takes to cross the element.
 const SWEEP_TICKS = 70;
+// The front has reached the far side. Only specks still stand.
+const GONE_TICKS = 58;
 
 /**
  * "I don't feel so good." The element crumbles into dust in a ragged sweep from
@@ -19,6 +21,7 @@ export const createDisintegrateEngine = ({
   startY,
   canvasWidth,
   canvasHeight,
+  onGone,
   onComplete,
 }: ShatterOptions): ShatterEngineInstance => {
   const { sx, sy } = sourceScale(sourceCanvas, width, height);
@@ -148,6 +151,8 @@ export const createDisintegrateEngine = ({
     },
     isSettled: () => nextRelease === grains.length && alive === 0,
     settleFrames: 1,
+    goneAt: GONE_TICKS,
+    onGone,
     onComplete,
   });
 

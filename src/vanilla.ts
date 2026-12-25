@@ -47,6 +47,12 @@ const LEAVES_NOTHING: DestructionEffect[] = ['implode', 'melt', 'disintegrate'];
 const BLANK_IMAGE = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
 export interface ShatterHandle {
+  /**
+   * Resolves when the element is visually gone, at most about a second into the effect.
+   * From then on you can remove it: the effect plays on without it. Like `finished`, it also
+   * resolves when `reset()` is called first and rejects if capture fails.
+   */
+  gone: Promise<void>;
   /** Resolves when the effect finishes, or when `reset()` is called first. Rejects if capture fails. */
   finished: Promise<void>;
   /** Put the element back exactly as it was and tear down the effect canvas. Safe to call any time. */
@@ -217,9 +223,10 @@ const running = new WeakMap<HTMLElement, (onComplete?: () => void) => ShatterHan
  *
  * ```js
  * import { shatter } from 'domolition/vanilla';
- * const handle = shatter(document.querySelector('#card'), { effect: 'disintegrate' });
- * await handle.finished;
- * handle.reset(); // bring it back
+ * const card = document.querySelector('#card');
+ * const handle = shatter(card, { effect: 'glass', clearRubbleAfter: 800 });
+ * await handle.gone;
+ * card.remove(); // or handle.reset() to bring it back
  * ```
  */
 export const shatter = (element: HTMLElement, config: ShatterConfig = {}): ShatterHandle => {
@@ -250,6 +257,12 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
   let isReset = false; // the element is back to normal, by reset() or a failed capture
   let isFinished = false;
   let fadeTimer: ReturnType<typeof setTimeout> | undefined;
+  let resolveGone!: () => void;
+  let rejectGone!: (e: unknown) => void;
+  const gone = new Promise<void>((res, rej) => {
+    resolveGone = res;
+    rejectGone = rej;
+  });
   let resolveFinished!: () => void;
   let rejectFinished!: (e: unknown) => void;
   const finished = new Promise<void>((res, rej) => {
@@ -297,6 +310,8 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
 
   const finish = () => {
     isFinished = true;
+    // Never after `finished`, however the run ended.
+    resolveGone();
     waiting.forEach((callback) => queueMicrotask(callback));
     resolveFinished();
     if (clearRubbleAfter != null && canvas) fadeTimer = setTimeout(() => fadeCanvas(), clearRubbleAfter);
@@ -322,10 +337,22 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
   const reset = () => {
     if (isReset) return;
     restore();
+    resolveGone();
     resolveFinished();
   };
 
-  const handle: ShatterHandle = { finished, reset };
+  // A failed capture rejects both promises, but most callers only handle one, and the other
+  // would be reported as unhandled. So `gone` keeps quiet, and `finished` does once `gone` is used.
+  // A failure that nobody handles is still reported.
+  gone.catch(() => {});
+  const handle: ShatterHandle = {
+    get gone() {
+      finished.catch(() => {});
+      return gone;
+    },
+    finished,
+    reset,
+  };
   running.set(element, (callback) => {
     addOnComplete(callback);
     return handle;
@@ -418,6 +445,7 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
         startY: rect.top,
         canvasWidth,
         canvasHeight,
+        onGone: resolveGone,
         onComplete: (settled) => {
           if (isReset) return;
           if (LEAVES_NOTHING.includes(effect)) {
@@ -434,6 +462,7 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
       if (isReset) return;
       // Leave the page as we found it.
       restore();
+      rejectGone(error);
       rejectFinished(error);
     }
   })();

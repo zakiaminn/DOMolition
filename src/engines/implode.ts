@@ -7,9 +7,12 @@ import {
   type ShatterOptions,
 } from './shared';
 
+// The pieces have come loose and left the edges.
+const GONE_TICKS = 45;
+
 // The black hole: zero gravity, every piece is dragged into the centre and crushed.
 export const createImplodeEngine = (opts: ShatterOptions): ShatterEngineInstance => {
-  const { width, height, rows = 15, cols = 15, sourceCanvas, ctx, startX, startY, canvasWidth, canvasHeight, onComplete } = opts;
+  const { width, height, rows = 15, cols = 15, sourceCanvas, ctx, startX, startY, canvasWidth, canvasHeight, onGone, onComplete } = opts;
 
   const engine = Matter.Engine.create();
   engine.gravity.y = 0;
@@ -58,6 +61,8 @@ export const createImplodeEngine = (opts: ShatterOptions): ShatterEngineInstance
     },
     isSettled: (tick) => tick > 60 && crushed.size === bodies.length,
     settleFrames: 1,
+    goneAt: GONE_TICKS,
+    onGone,
     onComplete,
   });
 

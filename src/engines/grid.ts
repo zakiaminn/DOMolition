@@ -10,9 +10,12 @@ import {
   type ShatterOptions,
 } from './shared';
 
+// The middle has blown clear.
+const GONE_TICKS = 18;
+
 // The classic: a clean grid of rectangles, blown outward from the centre.
 export const createGridEngine = (opts: ShatterOptions): ShatterEngineInstance => {
-  const { width, height, rows = 10, cols = 8, sourceCanvas, ctx, startX, startY, canvasWidth, canvasHeight, onComplete } = opts;
+  const { width, height, rows = 10, cols = 8, sourceCanvas, ctx, startX, startY, canvasWidth, canvasHeight, onGone, onComplete } = opts;
 
   // Sleeping lets resting rubble go still for real, so the loop can end.
   const engine = Matter.Engine.create({ enableSleeping: true });
@@ -53,6 +56,8 @@ export const createGridEngine = (opts: ShatterOptions): ShatterEngineInstance =>
       for (const body of bodies) drawRectBody(ctx, body, sourceCanvas);
     },
     isSettled: (tick) => tick > 30 && bodies.every((b) => isBodyDone(b, canvasWidth, canvasHeight)),
+    goneAt: GONE_TICKS,
+    onGone,
     onComplete,
   });
 

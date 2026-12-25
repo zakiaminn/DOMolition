@@ -17,6 +17,7 @@ type Pt = { x: number; y: number };
 const SLASH_TICKS = 7; // the blade crosses the element
 const HANG_TICKS = 26; // halves hover and slide apart along the cut, gravity off
 const GLOW_FADE_TICKS = 24;
+const GONE_TICKS = 48; // the halves have parted and are on their way down
 const STILL_TICKS = 20; // both halves still for this long: it's over
 
 // Big halves can teeter on a corner for seconds. Once both are down, time eases up to
@@ -65,6 +66,7 @@ export const createSliceEngine = ({
   startY,
   canvasWidth,
   canvasHeight,
+  onGone,
   onComplete,
 }: ShatterOptions): ShatterEngineInstance => {
   // No sleeping: Matter only looks at how fast the centre moves, so it can freeze a
@@ -211,6 +213,8 @@ export const createSliceEngine = ({
     },
     isSettled: () => still >= STILL_TICKS,
     settleFrames: 1,
+    goneAt: GONE_TICKS,
+    onGone,
     onComplete,
   });
 

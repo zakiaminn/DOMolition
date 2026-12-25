@@ -13,6 +13,8 @@ export interface ShatterOptions {
   startY: number;
   canvasWidth: number;
   canvasHeight: number;
+  /** Called once, when the picture has clearly broken up. The effect plays on. */
+  onGone?: () => void;
   /** `settled` is false when the time limit cut the effect off, so pieces may still be showing. */
   onComplete?: (settled: boolean) => void;
 }
@@ -37,6 +39,12 @@ interface LoopConfig {
   draw: () => void;
   /** True once nothing interesting is moving any more. */
   isSettled: (tick: number) => boolean;
+  /**
+   * The tick at which the picture has clearly broken up, so the page can close the gap
+   * without sliding under something that still looks whole. About a second in at most.
+   */
+  goneAt: number;
+  onGone?: () => void;
   onComplete?: (settled: boolean) => void;
   /** Hard stop so a jittery pile can never keep the loop alive forever. */
   maxDurationMs?: number;
@@ -53,6 +61,8 @@ export const createLoop = ({
   step,
   draw,
   isSettled,
+  goneAt,
+  onGone,
   onComplete,
   maxDurationMs = 9000,
   settleFrames = 20,
@@ -62,6 +72,7 @@ export const createLoop = ({
   let acc = 0;
   let tick = 0;
   let calm = 0;
+  let isGone = false;
   let stopped = false;
 
   const frame = (now: number) => {
@@ -79,6 +90,11 @@ export const createLoop = ({
     if (steps === 4) acc = 0;
 
     draw();
+
+    if (!isGone && tick >= goneAt) {
+      isGone = true;
+      onGone?.();
+    }
 
     calm = isSettled(tick) ? calm + 1 : 0;
     if (calm >= settleFrames || tick * STEP_MS >= maxDurationMs) {
