@@ -93,3 +93,17 @@ test('draws both images in one element when only the part after ? differs', asyn
   await expectPaintedAt(run, RED, { ...box!, width: 40 });
   await expectPaintedAt(run, BLUE, image);
 });
+
+test("the element's own transition doesn't fade it out under the effect", async ({ render }) => {
+  // In a style sheet, so nothing about it is inline.
+  const target = await render(`
+    <style>#target { width: 200px; height: 120px; background: ${css(TEAL)}; transition: all 5s }</style>
+    <div id="target"></div>`);
+  const run = await shatter(target);
+  await run.canvas();
+  expect(await target.evaluate((element) => getComputedStyle(element).opacity)).toBe('0');
+
+  await run.reset();
+  expect(await target.getAttribute('style')).toBeFalsy();
+  await expect(target).toHaveCSS('transition-duration', '5s');
+});

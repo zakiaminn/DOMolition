@@ -171,7 +171,9 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
     rejectFinished = rej;
   });
 
-  const hideElement = () => {
+  // At once, unless asked otherwise: the element's own transition would fade it out under the pieces.
+  const hideElement = (transition = 'none') => {
+    element.style.transition = transition;
     element.style.opacity = '0';
     element.style.pointerEvents = 'none';
     // Can't be seen, so it shouldn't be focused or read out either.
@@ -241,8 +243,7 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
   // opacity fade (no movement) makes it read as intentional rather than broken.
   // We still report completion so app state stays consistent.
   if (reducedMotion === 'respect' && prefersReducedMotion()) {
-    element.style.transition = `opacity ${REDUCED_MOTION_FADE_MS}ms ease`;
-    hideElement();
+    hideElement(`opacity ${REDUCED_MOTION_FADE_MS}ms ease`);
     fadeTimer = setTimeout(() => {
       if (!isReset) finish();
     }, REDUCED_MOTION_FADE_MS);
