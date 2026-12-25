@@ -7,7 +7,7 @@ Blow up any piece of UI. DOMolition snapshots a DOM element, hides the real one,
 **[▶ Try it live](https://zakiaminn.github.io/DOMolition/)**
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/zakiaminn/DOMolition/main/assets/glasseffectdemo.gif" alt="DOMolition shattering a dashboard UI into glass shards" width="640" />
+  <img src="https://raw.githubusercontent.com/zakiaminn/DOMolition/main/assets/glasseffectdemo.gif" alt="DOMolition shattering a hearings board on a web page into glass shards" width="640" />
 </p>
 
 **Good for:** delete buttons that *feel* like deleting · 404 and error pages · dismissing notifications · easter eggs · portfolio and landing-page moments.
