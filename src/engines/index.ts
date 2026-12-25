@@ -9,7 +9,11 @@ import type { ShatterEngineInstance, ShatterOptions } from './shared';
 
 export type { ShatterEngineInstance, ShatterOptions } from './shared';
 
-const ENGINES = {
+// Written out, not worked out from ENGINES: that would pull the engines' own
+// types, and with them an import of matter-js, into the published type files.
+export type DestructionEffect = 'grid' | 'glass' | 'implode' | 'collapse' | 'slice' | 'melt' | 'disintegrate';
+
+const ENGINES: Record<DestructionEffect, (opts: ShatterOptions) => ShatterEngineInstance> = {
   grid: createGridEngine,
   glass: createGlassEngine,
   implode: createImplodeEngine,
@@ -17,9 +21,7 @@ const ENGINES = {
   slice: createSliceEngine,
   melt: createMeltEngine,
   disintegrate: createDisintegrateEngine,
-} satisfies Record<string, (opts: ShatterOptions) => ShatterEngineInstance>;
-
-export type DestructionEffect = keyof typeof ENGINES;
+};
 
 /** Every effect name the library ships, handy for building pickers. */
 export const EFFECTS = Object.keys(ENGINES) as DestructionEffect[];

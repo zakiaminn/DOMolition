@@ -62,10 +62,11 @@ try {
     ['nodenext', 'nodenext', ['user.mts', 'user.cts']],
     ['bundler', 'esnext', ['user.ts']],
   ]) {
+    // Without --skipLibCheck, so an error inside our own type files counts too.
     // TypeScript 6 wants to be told that node10 is still used on purpose.
     const options = ['--moduleResolution', resolution, '--module', module, '--ignoreDeprecations', '6.0'];
     check(`types with ${resolution}`, () =>
-      node(tsc, '--noEmit', '--strict', '--skipLibCheck', '--esModuleInterop', ...options, ...files));
+      node(tsc, '--noEmit', '--strict', '--esModuleInterop', ...options, ...files));
   }
 } finally {
   rmSync(dir, { recursive: true, force: true });
