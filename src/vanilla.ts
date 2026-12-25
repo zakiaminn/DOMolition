@@ -48,6 +48,26 @@ export const prefersReducedMotion = () =>
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
+ * Style overrides for the copy we take the picture of. It has to sit at the top
+ * left of its own picture, so anything that moves the element around the page
+ * (margin, offsets, translation) is dropped, or it would slide out of frame.
+ * Rotation and scale stay: they are part of how the element looks.
+ */
+const captureStyle = (element: HTMLElement): Partial<CSSStyleDeclaration> => {
+  const { position, transform } = getComputedStyle(element);
+  const style: Partial<CSSStyleDeclaration> = { margin: '0', inset: 'auto', translate: 'none' };
+  // Still positioned, so absolutely positioned children keep their anchor.
+  if (position !== 'static') style.position = 'relative';
+  if (transform !== 'none') {
+    const matrix = new DOMMatrix(transform);
+    matrix.m41 = 0;
+    matrix.m42 = 0;
+    style.transform = matrix.toString();
+  }
+  return style;
+};
+
+/**
  * Blow up a DOM element. Snapshots it, hides the real one (layout is kept, so
  * nothing jumps), and plays the chosen effect on a full-screen canvas overlay.
  *
@@ -138,7 +158,7 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
     try {
       // 1. Capture: take a high-fidelity picture of the element.
       const dpr = window.devicePixelRatio || 1;
-      const sourceCanvas = await toCanvas(element, { backgroundColor: 'transparent', pixelRatio: dpr });
+      const sourceCanvas = await toCanvas(element, { pixelRatio: dpr, style: captureStyle(element) });
       if (isReset) return;
 
       // 2. The swap: hide the real element but keep it in the layout.
