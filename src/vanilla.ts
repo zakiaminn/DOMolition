@@ -34,6 +34,10 @@ export interface ShatterConfig {
 // How long the reduced-motion fade takes. Short, and opacity only: no movement.
 const REDUCED_MOTION_FADE_MS = 200;
 
+// Effects with nothing left to look at once they are done, so their canvas goes too.
+// The others leave rubble.
+const LEAVES_NOTHING: DestructionEffect[] = ['implode', 'melt', 'disintegrate'];
+
 // A transparent pixel, drawn in place of images the browser won't let us read
 // (another site without CORS headers) or that fail to load.
 const BLANK_IMAGE = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
@@ -139,8 +143,21 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
   const removeCanvas = () => {
     engine?.destroy();
     engine = null;
-    canvas?.remove();
+    if (!canvas) return;
+    canvas.remove();
+    // Frees the pixels now, instead of whenever the browser next collects garbage.
+    canvas.width = canvas.height = 0;
     canvas = null;
+  };
+
+  const fadeCanvas = (then?: () => void) => {
+    if (!canvas) return;
+    canvas.style.transition = 'opacity 400ms ease';
+    canvas.style.opacity = '0';
+    fadeTimer = setTimeout(() => {
+      removeCanvas();
+      then?.();
+    }, 420);
   };
 
   // One per call, each in its own microtask: if one throws, the others still run.
@@ -156,14 +173,7 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
     isFinished = true;
     waiting.forEach((callback) => queueMicrotask(callback));
     resolveFinished();
-    if (clearRubbleAfter != null && canvas) {
-      const c = canvas;
-      fadeTimer = setTimeout(() => {
-        c.style.transition = 'opacity 400ms ease';
-        c.style.opacity = '0';
-        fadeTimer = setTimeout(removeCanvas, 420);
-      }, clearRubbleAfter);
-    }
+    if (clearRubbleAfter != null && canvas) fadeTimer = setTimeout(() => fadeCanvas(), clearRubbleAfter);
   };
 
   const restore = () => {
@@ -257,8 +267,14 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
         startY: rect.top,
         canvasWidth,
         canvasHeight,
-        onComplete: () => {
-          if (!isReset) finish();
+        onComplete: (settled) => {
+          if (isReset) return;
+          if (LEAVES_NOTHING.includes(effect)) {
+            // Cut off by the time limit (very large elements): fade what's left, or it would pop out of view.
+            if (!settled) return fadeCanvas(finish);
+            removeCanvas();
+          }
+          finish();
         },
       });
       engine.start();

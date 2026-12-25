@@ -46,9 +46,10 @@ test('triggering twice and resetting both leaves the element visible', async ({ 
 
 test('triggering twice plays one effect and calls both onComplete callbacks', async ({ render, page }) => {
   const target = await render(card());
-  const first = await shatter(target, { effect: 'melt' });
+  // An effect that leaves rubble, so a second one would leave a second canvas.
+  const first = await shatter(target, { effect: 'slice' });
   await first.canvas();
-  const second = await shatter(target, { effect: 'melt' });
+  const second = await shatter(target, { effect: 'slice' });
 
   await second.finished();
   expect(await first.completions()).toBe(1);

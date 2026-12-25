@@ -13,7 +13,8 @@ export interface ShatterOptions {
   startY: number;
   canvasWidth: number;
   canvasHeight: number;
-  onComplete?: () => void;
+  /** `settled` is false when the time limit cut the effect off, so pieces may still be showing. */
+  onComplete?: (settled: boolean) => void;
 }
 
 // What we hand back to the React component so it can manage the lifecycle.
@@ -36,7 +37,7 @@ interface LoopConfig {
   draw: () => void;
   /** True once nothing interesting is moving any more. */
   isSettled: (tick: number) => boolean;
-  onComplete?: () => void;
+  onComplete?: (settled: boolean) => void;
   /** Hard stop so a jittery pile can never keep the loop alive forever. */
   maxDurationMs?: number;
   /** How many consecutive settled frames count as "done". */
@@ -82,7 +83,7 @@ export const createLoop = ({
     calm = isSettled(tick) ? calm + 1 : 0;
     if (calm >= settleFrames || tick * STEP_MS >= maxDurationMs) {
       stopped = true;
-      onComplete?.();
+      onComplete?.(calm >= settleFrames);
       return;
     }
     rafId = requestAnimationFrame(frame);
