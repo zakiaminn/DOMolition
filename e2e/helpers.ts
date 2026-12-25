@@ -89,6 +89,8 @@ export const shatter = async (element: Locator, config: Omit<DOMolition.ShatterC
   return {
     /** Waits until the effect canvas is on the page. */
     canvas: () => run.evaluate(async ({ firstFrame }) => void (await firstFrame)),
+    /** Waits until the element is visually gone. */
+    gone: () => run.evaluate(({ handle }) => handle.gone),
     /** Waits until the effect is over. */
     finished: () => run.evaluate(({ handle }) => handle.finished),
     reset: () => run.evaluate(({ handle }) => handle.reset()),

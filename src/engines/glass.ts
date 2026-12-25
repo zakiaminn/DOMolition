@@ -16,6 +16,8 @@ export type { ShatterEngineInstance, ShatterOptions } from './shared';
 
 // How long the cracked pane holds before it lets go.
 const PRE_FRACTURE_MS = 250;
+// Counted from there: the shards are apart and have started to drop.
+const GONE_TICKS = 30;
 
 /**
  * Deterministic point generator.
@@ -99,6 +101,7 @@ export const createGlassEngine = ({
   startY,
   canvasWidth,
   canvasHeight,
+  onGone,
   onComplete,
 }: ShatterOptions): ShatterEngineInstance => {
   const engine = Matter.Engine.create({ enableSleeping: true });
@@ -145,6 +148,8 @@ export const createGlassEngine = ({
       for (const body of bodies) drawPolyBody(ctx, body, sourceCanvas, width, height);
     },
     isSettled: (tick) => tick > 30 && bodies.every((b) => isBodyDone(b, canvasWidth, canvasHeight)),
+    goneAt: GONE_TICKS,
+    onGone,
     onComplete,
   });
 

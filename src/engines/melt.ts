@@ -1,5 +1,8 @@
 import { clamp, createLoop, sourceScale, type ShatterEngineInstance, type ShatterOptions } from './shared';
 
+// The slowest drips have come away from the top.
+const GONE_TICKS = 56;
+
 /**
  * The UI loses structural integrity and drips off the screen. Narrow vertical
  * strips sag at slightly different rates (smoothed so neighbours drip
@@ -15,6 +18,7 @@ export const createMeltEngine = ({
   startY,
   canvasWidth,
   canvasHeight,
+  onGone,
   onComplete,
 }: ShatterOptions): ShatterEngineInstance => {
   const { sx, sy } = sourceScale(sourceCanvas, width, height);
@@ -77,6 +81,8 @@ export const createMeltEngine = ({
     isSettled: () =>
       strips.every((s) => s.y > exitDistance || s.y - height * 0.4 > height * 1.2),
     settleFrames: 1,
+    goneAt: GONE_TICKS,
+    onGone,
     onComplete,
   });
 
