@@ -119,7 +119,9 @@ const measure = (element: HTMLElement) => {
     scaleY = ratio(height, Math.abs(m12) * offsetWidth + Math.abs(m22) * offsetHeight);
   }
   if (own.transform !== 'none') style.transform = matrix.toString();
-  return { style, width: offsetWidth * scaleX, height: offsetHeight * scaleY };
+  const width = offsetWidth * scaleX;
+  const height = offsetHeight * scaleY;
+  return { style, width, height, isEmpty: width < 1 || height < 1 };
 };
 
 /**
@@ -255,6 +257,12 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
     if (clearRubbleAfter != null && canvas) fadeTimer = setTimeout(() => fadeCanvas(), clearRubbleAfter);
   };
 
+  // Not on screen (`display: none`, a closed dialog), so there is nothing to destroy.
+  const finishWithoutEffect = () => {
+    hideElement();
+    finish();
+  };
+
   const restore = () => {
     isReset = true;
     running.delete(element);
@@ -294,6 +302,7 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
       // 1. Capture: take a high-fidelity picture of the element.
       const dpr = window.devicePixelRatio || 1;
       const picture = measure(element);
+      if (picture.isEmpty) return finishWithoutEffect();
       const sourceCanvas = await toCanvas(element, {
         pixelRatio: dpr,
         width: element.offsetWidth,
@@ -314,7 +323,8 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
 
       // 2. The swap: hide the real element but keep it in the layout.
       const rect = element.getBoundingClientRect();
-      const { width, height } = measure(element);
+      const { width, height, isEmpty } = measure(element);
+      if (isEmpty) return finishWithoutEffect();
       const canvasWidth = window.innerWidth;
       const canvasHeight = window.innerHeight;
 
