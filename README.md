@@ -76,6 +76,18 @@ export const Application = () => {
 };
 ```
 
+The wrapper is an `inline-block` div, so it shrinks to fit its content. For content that should fill its parent, change that with `style`:
+
+```tsx
+<RageQuitWrapper ref={shatterRef} style={{ display: 'block' }}>
+  <YourFullWidthComponent />
+</RageQuitWrapper>
+```
+
+The default `display` and `transition` are inline styles, so a class can't override them. Use `style` for those two.
+
+While the UI is destroyed, changes to `opacity`, `pointerEvents` and `transition` in `style` wait until it is reset, so a re-render can't bring it back early. Other styles apply right away.
+
 ## Physics Engines (Effects)
 
 DOMolition ships seven destruction engines, selected with `effect` (a prop on the wrapper, an option for `shatter()`). Try them all on the [live range](https://zakiaminn.github.io/DOMolition/).
@@ -169,6 +181,11 @@ import { EFFECTS, type DestructionEffect } from 'domolition';
 | `cols` | `number` | `8` | The number of horizontal subdivisions (across the width) for the `grid`, `implode` and `collapse` engines. |
 | `onShatterComplete` | `() => void` | `undefined` | Called once when the effect finishes: the rubble has settled (it stays on screen until `reset()`), or the element has fully melted, dissolved or imploded. An inline arrow is fine; it won't re-trigger the effect. |
 | `reducedMotion` | `'respect' \| 'ignore'` | `'respect'` | How to treat `prefers-reduced-motion`. See [Accessibility](#accessibility). |
+| `clearRubbleAfter` | `number` (ms) | `undefined` | Fade leftover rubble away this long after the effect finishes. By default it stays until `reset()`. |
+| `zIndex` | `number` | `9999` | z-index of the full-screen effect canvas. |
+| `onError` | `(error: unknown) => void` | `undefined` | Called when the capture fails. The UI is already back on screen, so the effect can be triggered again. Without it, the error is logged to the console. |
+| `className` | `string` | `undefined` | Class for the wrapper element. |
+| `style` | `React.CSSProperties` | `undefined` | Styles for the wrapper element, merged over its default `display: inline-block`. See [React](#react). |
 
 ### `RageQuitRef` (Imperative API)
 
