@@ -184,6 +184,119 @@ const keepScroll = (node: Node, caught: Element[]) => {
   });
 };
 
+// What CSS can change about the shapes in an SVG. First what they take over from around them,
+const PAINT = [
+  'color visibility fill fill-opacity fill-rule clip-rule paint-order shape-rendering',
+  'stroke stroke-width stroke-opacity stroke-dasharray stroke-dashoffset stroke-linecap stroke-linejoin stroke-miterlimit',
+  'marker-start marker-mid marker-end',
+].join(' ').split(' ');
+const INHERITED = [
+  ...PAINT,
+  ...'font-family font-size font-style font-weight font-stretch font-variant'.split(' '),
+  ...'letter-spacing word-spacing text-anchor text-transform writing-mode'.split(' '),
+];
+// then what they don't, with the value it has when nothing sets it,
+const NOT_INHERITED: Record<string, string> = {
+  display: 'inline',
+  opacity: '1',
+  overflow: 'visible',
+  filter: 'none',
+  'clip-path': 'none',
+  'mix-blend-mode': 'normal',
+  'vector-effect': 'none',
+  transform: 'none',
+  translate: 'none',
+  rotate: 'none',
+  scale: 'none',
+  'transform-origin': '0px 0px',
+  'transform-box': 'view-box',
+};
+// and what only some of them have.
+const BOX = { x: '0px', y: '0px', width: 'auto', height: 'auto' };
+const CENTER = { cx: '0px', cy: '0px' };
+const RADII = { rx: 'auto', ry: 'auto' };
+const FLOOD = { 'flood-color': 'rgb(0, 0, 0)', 'flood-opacity': '1' };
+const TEXT = { 'dominant-baseline': 'auto', 'alignment-baseline': 'auto', 'baseline-shift': '0px', 'text-decoration': 'none' };
+const BY_TAG: Record<string, Record<string, string>> = {
+  rect: { ...BOX, ...RADII },
+  image: BOX,
+  svg: BOX,
+  circle: { ...CENTER, r: '0px' },
+  ellipse: { ...CENTER, ...RADII },
+  text: TEXT,
+  tspan: TEXT,
+  textPath: TEXT,
+  stop: { 'stop-color': 'rgb(0, 0, 0)', 'stop-opacity': '1' },
+  feFlood: FLOOD,
+  feDropShadow: FLOOD,
+};
+
+/** True for two ways to write one number. Browsers round to six digits. */
+const isSameNumber = (a: string, b: string) => {
+  const [x, y] = [a, b].map((text) => Number(text.replace(/px$/, '')));
+  return Math.abs(x - y) <= Math.abs(x) * 1e-5;
+};
+
+/**
+ * Writes what style sheets do to the shapes in an SVG onto the copies of them.
+ * html-to-image copies an SVG whole, and only does this for the `<svg>` itself.
+ */
+const keepShapeStyles = (svg: SVGSVGElement, copy: SVGSVGElement) => {
+  const copies = copy.querySelectorAll<SVGElement>('*');
+  const inherited = new Map<Element, string[]>();
+  const inheritedBy = (node: Element, style = getComputedStyle(node)) => {
+    let values = inherited.get(node);
+    if (!values) {
+      // Lines, circles and the like have no text in them. There can be thousands.
+      values = (node instanceof SVGGeometryElement ? PAINT : INHERITED).map((name) => style.getPropertyValue(name));
+      inherited.set(node, values);
+    }
+    return values;
+  };
+
+  svg.querySelectorAll('*').forEach((shape, index) => {
+    if (!(shape instanceof SVGElement)) return;
+    const style = getComputedStyle(shape);
+    const inline = shape.hasAttribute('style') ? shape.style : null;
+    const around = inheritedBy(shape.parentElement!);
+    const own = inheritedBy(shape, style);
+    const [color] = own;
+
+    // Set on the shape itself, so its copy has it too. Left alone unless a style sheet overrules it:
+    // `<use>` can show the shape in another place, where some of these come out differently.
+    const isCopied = (name: string, set: string, value: string, usual: string) =>
+      set === value ||
+      isSameNumber(set, value) ||
+      /(%|em)$/.test(set) ||
+      (/^currentcolor$/i.test(set) && value === color) ||
+      (set === 'inherit' && value === usual) ||
+      (set.startsWith('url(') && value.startsWith('url(')) ||
+      // Not every browser counts the attribute as a style.
+      (name === 'transform' && !set.includes('var('));
+
+    let rules = '';
+    const keep = (name: string, value: string, usual: string) => {
+      const set = inline?.getPropertyValue(name) || shape.getAttribute(name);
+      if (set ? !isCopied(name, set, value, usual) : value !== usual) rules += `${name}:${value};`;
+    };
+    own.forEach((value, i) => keep(INHERITED[i], value, around[i]));
+    for (const usual of [NOT_INHERITED, BY_TAG[shape.localName]]) {
+      for (const name in usual) {
+        // Firefox hides a <symbol>, but not where it is used.
+        if (name !== 'display' || shape.localName !== 'symbol') keep(name, style.getPropertyValue(name), usual[name]);
+      }
+    }
+    if (rules) copies[index].style.cssText += rules;
+
+    const mask = style.getPropertyValue('mask-image');
+    if (mask.startsWith('url("#') && !shape.hasAttribute('mask')) {
+      // In a style, html-to-image takes it for the address of an image.
+      copies[index].style.removeProperty('mask');
+      copies[index].setAttribute('mask', mask);
+    }
+  });
+};
+
 /**
  * True when the element is in the browser's top layer: inside an open modal dialog,
  * popover or fullscreen element, or one itself. Those are above any z-index.
@@ -390,6 +503,7 @@ export const shatter = (element: HTMLElement, config: ShatterConfig = {}): Shatt
         // Called for everything inside the element, right before it is copied.
         filter: (node) => {
           keepScroll(node, caught);
+          if (node instanceof SVGSVGElement) onCopy(node, caught, (copy) => keepShapeStyles(node, copy));
           return true;
         },
         pixelRatio: dpr,
