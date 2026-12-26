@@ -69,6 +69,15 @@ for (const cut of CUTS) {
     expect(end!.bottom).toBeGreaterThan(HEIGHT - 10);
   });
 
+  test(`slice drops the halves of a turned element onto the bottom (cut ${cut})`, async ({ render }) => {
+    const target = await render(box(440, 200, 400, 200));
+    await target.evaluate((element) => void (element.style.rotate = '25deg'));
+    const { end } = await slice(target, cut);
+    // They lie on their own edges, and not on the empty corners of the picture.
+    expect(end!.bottom).toBeGreaterThan(HEIGHT - 10);
+    expect(end!.top).toBeGreaterThan(HEIGHT - 200 - 10);
+  });
+
   test(`slice does not push an element in from the side (cut ${cut})`, async ({ render }) => {
     const { parted } = await slice(await render(box(-300, 100, 600, 200)), cut);
     // Parting and turning moves the edge by less than 80px. The wall used to add hundreds.

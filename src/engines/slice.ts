@@ -7,11 +7,10 @@ import {
   createPolyBody,
   drawPolyBody,
   isBodyDone,
+  type Point,
   type ShatterEngineInstance,
   type ShatterOptions,
 } from './shared';
-
-type Pt = { x: number; y: number };
 
 // Timeline, in physics ticks (60 per second).
 const SLASH_TICKS = 7; // the blade crosses the element
@@ -35,11 +34,11 @@ const FLOOR_DRAG = 0.055; // px per tick, every tick
 const STILL_SPEED = 0.1; // px per tick, at the fastest corner
 
 /** Split a convex polygon along the infinite line through `p` with direction `d`. */
-const splitPolygon = (poly: Pt[], p: Pt, d: Pt) => {
-  const side = (v: Pt) => d.x * (v.y - p.y) - d.y * (v.x - p.x);
-  const a: Pt[] = [];
-  const b: Pt[] = [];
-  const hits: Pt[] = [];
+const splitPolygon = (poly: Point[], p: Point, d: Point) => {
+  const side = (v: Point) => d.x * (v.y - p.y) - d.y * (v.x - p.x);
+  const a: Point[] = [];
+  const b: Point[] = [];
+  const hits: Point[] = [];
   for (let i = 0; i < poly.length; i++) {
     const v0 = poly[i];
     const v1 = poly[(i + 1) % poly.length];
@@ -71,6 +70,12 @@ export const createSliceEngine = ({
   startY,
   canvasWidth,
   canvasHeight,
+  outline = [
+    { x: 0, y: 0 },
+    { x: width, y: 0 },
+    { x: width, y: height },
+    { x: 0, y: height },
+  ],
   onGone,
   onComplete,
 }: ShatterOptions): ShatterEngineInstance => {
@@ -92,18 +97,15 @@ export const createSliceEngine = ({
 
   // A diagonal-ish cut through somewhere near the middle.
   const angle = ((12 + Math.random() * 20) * Math.PI) / 180 * (Math.random() < 0.5 ? -1 : 1);
-  let dir: Pt = { x: Math.cos(angle), y: Math.sin(angle) };
-  const through: Pt = {
-    x: width * (0.5 + (Math.random() - 0.5) * 0.3),
-    y: height * (0.5 + (Math.random() - 0.5) * 0.3),
+  let dir: Point = { x: Math.cos(angle), y: Math.sin(angle) };
+  const across = 0.5 + (Math.random() - 0.5) * 0.3;
+  const downwards = 0.5 + (Math.random() - 0.5) * 0.3;
+  const [corner, next, , last] = outline;
+  const through: Point = {
+    x: corner.x + (next.x - corner.x) * across + (last.x - corner.x) * downwards,
+    y: corner.y + (next.y - corner.y) * across + (last.y - corner.y) * downwards,
   };
-  const rect: Pt[] = [
-    { x: 0, y: 0 },
-    { x: width, y: 0 },
-    { x: width, y: height },
-    { x: 0, y: height },
-  ];
-  const { a, b, hits } = splitPolygon(rect, through, dir);
+  const { a, b, hits } = splitPolygon(outline, through, dir);
 
   // Sweep the blade left to right.
   const [h0, h1] = hits[0].x <= hits[1].x ? [hits[0], hits[1]] : [hits[1], hits[0]];
@@ -118,7 +120,7 @@ export const createSliceEngine = ({
   // `dir` points "downhill" (positive y) so the upper half slides down the slope.
   if (dir.y < 0) dir = { x: -dir.x, y: -dir.y };
   // Normal pointing up and away from the cut.
-  const up: Pt = dir.x >= 0 ? { x: dir.y, y: -dir.x } : { x: -dir.y, y: dir.x };
+  const up: Point = dir.x >= 0 ? { x: dir.y, y: -dir.x } : { x: -dir.y, y: dir.x };
   const cutMidY = startY + (h0.y + h1.y) / 2;
 
   let cutTick = -1;

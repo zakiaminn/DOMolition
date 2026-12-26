@@ -28,7 +28,7 @@ export const createGridEngine = (opts: ShatterOptions): ShatterEngineInstance =>
       friction: 0.8,
       density: 0.05,
     }).bodies,
-    canvasHeight
+    opts
   );
   Matter.Composite.add(engine.world, bodies);
 

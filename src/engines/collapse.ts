@@ -46,7 +46,7 @@ export const createCollapseEngine = (opts: ShatterOptions): ShatterEngineInstanc
       friction: 0.9,
       density: 0.05,
     }).bodies,
-    canvasHeight
+    opts
   );
 
   // Release schedule: bottom rows first, and the middle columns a little before
