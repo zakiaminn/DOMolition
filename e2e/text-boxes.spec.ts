@@ -15,7 +15,10 @@ const field = (attributes: string, style = '') => `<input ${attributes} value="$
 const boxes: Record<string, [html: string, left: number, top: number]> = {
   'a textarea scrolled down': [textarea('id="target" class="box"'), 0, 330],
   'a textarea scrolled both ways': [textarea('id="target" class="box" wrap="off"', 'width: 200px'), 90, 330],
-  'an element with a scrolled textarea inside': [`<div id="target" style="width: 600px; background: orange">Text ${textarea('class="box"')} text</div>`, 0, 330],
+  // The text has its own line, as letters are a little smaller in a picture: what comes after them can move a pixel.
+  'an element with a scrolled textarea inside': [
+    `<div id="target" style="width: 600px; background: orange"><p style="margin: 0; font: 16px/20px sans-serif">Text</p>${textarea('class="box"')}</div>`, 0, 330,
+  ],
   'a text field scrolled sideways': [field('id="target" class="box"'), 700, 0],
   'a text field scrolled from right to left': [field('id="target" class="box" dir="rtl"'), -700, 0],
   'an element with a scrolled text field inside': [
