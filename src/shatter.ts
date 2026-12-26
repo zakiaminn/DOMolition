@@ -1,6 +1,6 @@
 import { toSvg } from 'html-to-image';
 import { isEffect, type Effect, type ShatterEngineInstance, type ShatterOptions } from './engines/shared';
-import { BLANK_IMAGE, decodeAtOnce, hasChoice, keepChoice, loadImage, putFirst, readImages } from './images';
+import { BLANK_IMAGE, decodeAtOnce, hasChoice, imagesLoaded, keepChoice, loadImage, putFirst, readImages } from './images';
 
 /** Every option but the effect, which is a name in some entries and an imported effect in others. */
 export interface CommonConfig {
@@ -546,6 +546,7 @@ const MAX_CANVAS_SIDE = 16384;
 /** Draws the picture on a canvas of this size, or smaller if browsers can't make one that big. */
 const draw = async (svg: string, width: number, height: number) => {
   const image = await loadImage(svg);
+  await imagesLoaded();
   await image.decode();
   await new Promise(requestAnimationFrame);
   const fit = Math.min(1, MAX_CANVAS_SIDE / Math.max(width, height));

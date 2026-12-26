@@ -116,6 +116,14 @@ export const putFirst = (picture: string, html: string) =>
 const isWebKit = () => !!window.CSS?.supports?.('background-image', 'filter(url("a"), blur(1px))');
 
 /**
+ * Waits until the images in a loaded picture are loaded too. In Safari 18 they can still be on their way then.
+ * It reads `data:` addresses one by one, so when a new one is there, those before it are as well.
+ */
+export const imagesLoaded = async () => {
+  if (isWebKit()) await loadImage(`${BLANK_IMAGE}#${Math.random()}`);
+};
+
+/**
  * For WebKit, which also leaves out a photo in a style the first time. Only an `<img>` can ask to decode at once,
  * but that counts for the photos in its own styles too. So this is one with that style, which can't be seen.
  * It is behind everything, so it is drawn first, and then the photo is ready for the rest of the picture.
