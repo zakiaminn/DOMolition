@@ -1,5 +1,6 @@
-import { toCanvas } from 'html-to-image';
+import { toSvg } from 'html-to-image';
 import { getEngine, type DestructionEffect, type ShatterEngineInstance } from './engines';
+import { BLANK_IMAGE, loadImage, readImages } from './images';
 
 export { EFFECTS } from './engines';
 export type { DestructionEffect } from './engines';
@@ -41,10 +42,6 @@ const REDUCED_MOTION_FADE_MS = 200;
 // Effects with nothing left to look at once they are done, so their canvas goes too.
 // The others leave rubble.
 const LEAVES_NOTHING: DestructionEffect[] = ['implode', 'melt', 'disintegrate'];
-
-// A transparent pixel, drawn in place of images the browser won't let us read
-// (another site without CORS headers) or that fail to load.
-const BLANK_IMAGE = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
 export interface ShatterHandle {
   /**
@@ -504,6 +501,22 @@ const keepParts = (element: Element) => {
   };
 };
 
+/** The longest side a canvas can have in every browser, in device pixels. */
+const MAX_CANVAS_SIDE = 16384;
+
+/** Draws the picture on a canvas of this size, or smaller if browsers can't make one that big. */
+const draw = async (svg: string, width: number, height: number) => {
+  const image = await loadImage(svg);
+  await image.decode();
+  await new Promise(requestAnimationFrame);
+  const fit = Math.min(1, MAX_CANVAS_SIDE / Math.max(width, height));
+  const canvas = document.createElement('canvas');
+  canvas.width = width * fit;
+  canvas.height = height * fit;
+  canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height);
+  return canvas;
+};
+
 /**
  * True when the element is in the browser's top layer: inside an open modal dialog,
  * popover or fullscreen element, or one itself. Those are above any z-index.
@@ -731,17 +744,24 @@ export const shatter = (element: Target, config: ShatterConfig = {}): ShatterHan
         return !skipped.has(node);
       };
       beforeCopy(element);
-      const sourceCanvas = await toCanvas(element as HTMLElement, {
+      // Last, so it gets the copy that is really used.
+      let copy: Element | undefined;
+      onCopy(element, caught, (made) => void (copy = made));
+      let addImages: ReturnType<typeof readImages> | undefined;
+      const svg = await toSvg(element as HTMLElement, {
         // Called for everything inside the element, right before it is copied.
         filter: beforeCopy,
-        pixelRatio: dpr,
         width: picture.copyWidth,
         height: picture.copyHeight,
-        canvasWidth: picture.width,
-        canvasHeight: picture.height,
         style: picture.style,
-        // Images are remembered by address. Without this the part after `?` is left out,
-        // and `/avatar?id=2` is drawn as `/avatar?id=1`.
+        // Not to pass any fonts: html-to-image looks here when the copy is finished, right before it would
+        // read the images in it. So that is when we do that.
+        get fontEmbedCSS() {
+          if (copy) addImages ??= readImages(copy);
+          return undefined;
+        },
+        // It still reads fonts and video posters, and all images for the few elements it copies in another way
+        // (see `onCopy`). It remembers those by address, and would leave out the part after `?`.
         includeQueryParams: true,
         // One image we can't read shouldn't call off the whole demolition: leave it blank.
         imagePlaceholder: BLANK_IMAGE,
@@ -749,6 +769,7 @@ export const shatter = (element: Target, config: ShatterConfig = {}): ShatterHan
           if (event instanceof Event && event.target instanceof HTMLImageElement) event.target.src = BLANK_IMAGE;
         },
       }).finally(() => caught.forEach((node) => Reflect.deleteProperty(node, 'cloneNode')));
+      const sourceCanvas = await draw(addImages ? await addImages(svg) : svg, picture.width * dpr, picture.height * dpr);
       if (isReset) return;
 
       // 2. The swap: hide the real element but keep it in the layout.
