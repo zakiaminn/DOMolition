@@ -57,12 +57,13 @@ for (const outcome of ['worked', 'failed', 'was reset'] as const) {
       const target = await render(`<div id="target" style="width: 600px">${html}</div>`);
       const [before, after] = await target.evaluate(async (element, [outcome, left, top]) => {
         const box = element.querySelector<HTMLTextAreaElement | HTMLInputElement>('.box')!;
+        // Events come a frame later. And so does Firefox scrolling to the selection.
+        const frames = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
         box.focus();
         box.setSelectionRange(3, 12);
+        await frames();
         box.scrollLeft = Number(left);
         box.scrollTop = Number(top);
-        // The events of the lines above come a frame later.
-        const frames = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
         await frames();
         const events: string[] = [];
         for (const type of ['scroll', 'select', 'blur', 'input']) box.addEventListener(type, () => events.push(type));
