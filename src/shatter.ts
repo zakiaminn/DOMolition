@@ -512,6 +512,16 @@ const keepParts = (element: Element) => {
   };
 };
 
+/**
+ * Puts an empty block above the copy in a finished picture. A margin inside the element can stick out of it.
+ * On the page that is room around it, but in the picture it would push the copy down. Margins that touch
+ * count as one: the biggest plus the most negative. With those of this block that is always 0.
+ */
+const holdInPlace = (svg: string) => {
+  const block = '<div xmlns="http://www.w3.org/1999/xhtml" style="all:initial;display:block;margin:1e6px 0 -1e6px"></div>';
+  return svg.replace(/foreignObject.*?%3E/, (start) => start + encodeURIComponent(block));
+};
+
 /** The longest side a canvas can have in every browser, in device pixels. */
 const MAX_CANVAS_SIDE = 16384;
 
@@ -791,7 +801,7 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
           if (event instanceof Event && event.target instanceof HTMLImageElement) event.target.src = BLANK_IMAGE;
         },
       }).finally(() => caught.forEach((node) => Reflect.deleteProperty(node, 'cloneNode')));
-      const sourceCanvas = await draw(addImages ? await addImages(svg) : svg, picture.width * dpr, picture.height * dpr);
+      const sourceCanvas = await draw(holdInPlace(addImages ? await addImages(svg) : svg), picture.width * dpr, picture.height * dpr);
       if (isReset) return;
 
       // 2. The swap: hide the real element but keep it in the layout.
