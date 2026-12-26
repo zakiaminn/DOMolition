@@ -79,6 +79,44 @@ const MARK = `${BLANK_IMAGE}#`;
 const MARKS = new RegExp(`${encodeURIComponent(MARK)}(\\d+)`, 'g');
 const isData = (address: string) => /^data:/i.test(address);
 
+/** True for an `<img>` that can have more than one file to choose from, and for the `<source>`s in a `<picture>`. */
+export const hasChoice = (node: Node): node is HTMLImageElement | HTMLSourceElement => {
+  // Not with `instanceof`: that is false for what comes out of an iframe.
+  const { localName, srcset, parentElement } = node as HTMLImageElement;
+  return (localName === 'img' && !!srcset) || (/^(img|source)$/.test(localName) && parentElement?.localName === 'picture');
+};
+
+// How wide a chosen file is by itself on the page. For a `2x` image that is half of its pixels.
+const ownWidths = new WeakMap<Element, number>();
+
+/**
+ * Leaves the copy of an image with one file: the one the browser chose on the page. In a picture it would
+ * choose again, for a screen as big as the element, and it can't load any file there.
+ */
+export const keepChoice = (node: HTMLImageElement | HTMLSourceElement, copy: HTMLImageElement | HTMLSourceElement) => {
+  copy.removeAttribute('srcset');
+  // A `<source>` stays, as it can take up room. Without a `srcset` it is never chosen.
+  if (node.localName === 'source') return;
+  const { complete, currentSrc, src, naturalWidth } = node as HTMLImageElement;
+  const image = copy as HTMLImageElement;
+  // The page's own handlers are copied too, but are not meant for this.
+  image.onload = image.onerror = null;
+  image.loading = 'eager';
+  // Still loading, or lazy: it could take long to read what was chosen, and Chrome doesn't tell yet.
+  image.src = complete ? currentSrc : src;
+  // Everything else about its size is in the styles.
+  if (complete && /none|scale-down/.test(getComputedStyle(node).objectFit)) ownWidths.set(image, naturalWidth);
+};
+
+/** An image as it goes in a `srcset`, with its width in pixels. */
+const withPixels = async (image: string | Promise<string>) => {
+  const address = await image;
+  const { naturalWidth } = await loadImage(address);
+  // The page's own `data:` addresses can have these in them, which would end the address or the attribute.
+  const encoded = address.replace(/[ "&<>]/g, encodeURIComponent);
+  return encodeURIComponent(`${encoded} ${naturalWidth}w`);
+};
+
 /**
  * Starts reading the images in a finished copy, and puts a mark in the place of each. html-to-image leaves
  * those alone, as they are `data:` addresses. Returns a function that waits for the images and
@@ -87,17 +125,24 @@ const isData = (address: string) => /^data:/i.test(address);
 export const readImages = (copy: Element) => {
   const images: Array<string | Promise<string>> = [];
   const link = document.createElement('a');
+  const mark = (image: string | Promise<string>) => MARK + (images.push(image) - 1);
   const markFor = (address: string) => {
     // In full: the same relative address can mean another file later on.
     link.href = address;
-    return MARK + (images.push(getImage(link.href)) - 1);
+    return mark(getImage(link.href));
   };
 
   for (const node of [copy, ...copy.querySelectorAll('*')] as Array<HTMLElement | SVGElement>) {
     // Not with `instanceof`: that is false for what comes out of an iframe.
     if (node.localName === 'img') {
       const image = node as HTMLImageElement;
-      if (!isData(image.src)) {
+      const width = ownWidths.get(image);
+      if (width) {
+        // Browsers get its scale from these two, and then don't look at `src`.
+        image.srcset = mark(withPixels(isData(image.src) ? image.src : getImage(image.src)));
+        image.sizes = `${width}px`;
+        image.src = BLANK_IMAGE;
+      } else if (!isData(image.src)) {
         // The page's own handlers are copied too, but are not meant for this.
         image.onload = image.onerror = null;
         image.srcset = '';
