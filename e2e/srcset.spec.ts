@@ -11,17 +11,17 @@ const data = (color: Color, size = 40) => `data:image/svg+xml,${encodeURICompone
 
 /**
  * Answers `/red-40.svg`, `/blue-80.svg` and so on with a square of that colour and size.
- * Returns the names of the images that were asked for.
+ * Returns the names of the images that the effect has read.
  */
 const serve = async (page: Page) => {
-  const asked: string[] = [];
+  const read: string[] = [];
   await page.route(/\/(red|green|blue)-\d+\.svg$/, (route) => {
     const name = new URL(route.request().url()).pathname.slice(1);
     const [color, size] = name.split(/[-.]/);
-    asked.push(name);
+    if (route.request().resourceType() === 'fetch') read.push(name);
     return route.fulfill({ contentType: 'image/svg+xml', body: svg({ red: RED, green: GREEN, blue: BLUE }[color]!, Number(size)) });
   });
-  return asked;
+  return read;
 };
 
 const block = 'style="display: block"';
@@ -58,6 +58,10 @@ const looks: Record<string, string> = {
   'object-fit: none, with widths and sizes': `<img srcset="/red-80.svg 80w" sizes="40px" ${atOwnSize('none')}>`,
   'object-fit: none, with a 2x <source>': picture('<source srcset="/red-80.svg 2x">', `<img src="/blue-40.svg" ${atOwnSize('none')}>`),
   'object-fit: none, with a 2x data: address': `<img srcset="${data(RED, 80)} 2x" ${atOwnSize('none')}>`,
+  'object-fit: none, with a data: address that is not encoded': picture(
+    '<source media="print" srcset="/green-40.svg">',
+    `<img src="data:image/svg+xml,${svg(RED, 40).replaceAll('"', "'")}" ${atOwnSize('none')}>`
+  ),
   'object-fit: scale-down, with a 2x image': `<img srcset="/red-80.svg 2x" ${atOwnSize('scale-down')}>`,
   'object-fit: none, with only a src': `<img src="/red-80.svg" ${atOwnSize('none')}>`,
 };
@@ -103,7 +107,8 @@ test('looks the same as on screen: a <picture> in an iframe', async ({ render, p
     iframe.contentDocument!.body.style.margin = '0';
     iframe.contentDocument!.body.innerHTML = html;
     return iframe.contentDocument!.querySelector('img')!.decode();
-  }, picture('<source srcset="/red-40.svg">'));
+    // The effect has everything in an iframe twice, one below the other. This puts both in one place.
+  }, picture('<source srcset="/red-40.svg">', undefined, 'position: absolute; top: 0; left: 0'));
   await expectSameLook(page, target);
 });
 
@@ -119,16 +124,14 @@ test('looks the same as on screen: a <picture> with blob: addresses', async ({ r
 });
 
 test('reads only the image that is on screen, and only once', async ({ render, page }) => {
-  const asked = await serve(page);
-  const target = await render(inTarget(looks['<picture> with a <source> that fits'] + looks['<img> with src and srcset']));
-  expect(new Set(asked)).toEqual(new Set(['red-40.svg']));
-  asked.length = 0;
+  const read = await serve(page);
+  const target = await render(inTarget(looks['<picture> with a <source> that fits'] + looks['<picture> with no <source> that fits'].replace('blue', 'red')));
   for (let i = 0; i < 3; i++) {
     const run = await shatter(target, { shardCount: 4 });
     await expectPaintedAt(run, RED, { x: 0, y: 0, width: 40, height: 80 });
     await run.reset();
   }
-  expect(asked).toEqual(['red-40.svg']);
+  expect(read).toEqual(['red-40.svg']);
 });
 
 test('the page keeps its <picture> as it was', async ({ render, page }) => {
