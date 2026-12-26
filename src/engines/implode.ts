@@ -1,11 +1,6 @@
 import Matter from 'matter-js';
-import {
-  createGridBodies,
-  createLoop,
-  drawRectBody,
-  type ShatterEngineInstance,
-  type ShatterOptions,
-} from './shared';
+import { createGridBodies, drawRectBody } from './physics';
+import { createLoop, type Effect, type ShatterEngineInstance, type ShatterOptions } from './shared';
 
 // The pieces have come loose and left the edges.
 const GONE_TICKS = 45;
@@ -76,3 +71,5 @@ export const createImplodeEngine = (opts: ShatterOptions): ShatterEngineInstance
     },
   };
 };
+
+export const implode: Effect = { name: 'implode', leavesNothing: true, create: createImplodeEngine };

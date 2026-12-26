@@ -1,14 +1,14 @@
 "use client";
 import React, { useEffect, useMemo, useRef, useState, useImperativeHandle, forwardRef } from 'react';
-import { shatter } from './vanilla';
-import type { DestructionEffect } from './engines';
+import type { Effect } from './engines/shared';
+import { shatter } from './shatter';
 
-// Props for the wrapper. rows/cols dictate how many shards the UI breaks into.
-export interface RageQuitWrapperProps {
+/** Every prop but the effect, which is a name in some entries and an imported effect in others. */
+export interface CommonProps {
   children: React.ReactNode;
-  effect?: DestructionEffect;
   isShattered?: boolean;
   shardCount?: number;
+  // rows/cols dictate how many shards the UI breaks into.
   rows?: number;
   cols?: number;
   /**
@@ -38,6 +38,11 @@ export interface RageQuitWrapperProps {
   style?: React.CSSProperties;
 }
 
+export interface RageQuitWrapperProps extends CommonProps {
+  /** The effect to play, such as `melt`. Imported, not a name. */
+  effect: Effect;
+}
+
 // This lets parents call `ref.current.triggerShatter()` / `reset()` imperatively
 export interface RageQuitRef {
   triggerShatter: () => void;
@@ -55,7 +60,7 @@ export const RageQuitWrapper = forwardRef<RageQuitRef, RageQuitWrapperProps>(
   (
     {
       children,
-      effect = 'glass',
+      effect,
       isShattered = false,
       shardCount = 150,
       rows = 10,

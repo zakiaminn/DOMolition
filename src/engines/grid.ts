@@ -1,14 +1,6 @@
 import Matter from 'matter-js';
-import {
-  addBounds,
-  createGridBodies,
-  createLoop,
-  drawRectBody,
-  isBodyDone,
-  keepVisible,
-  type ShatterEngineInstance,
-  type ShatterOptions,
-} from './shared';
+import { addBounds, createGridBodies, drawRectBody, isBodyDone, keepVisible } from './physics';
+import { createLoop, type Effect, type ShatterEngineInstance, type ShatterOptions } from './shared';
 
 // The middle has blown clear.
 const GONE_TICKS = 18;
@@ -71,3 +63,5 @@ export const createGridEngine = (opts: ShatterOptions): ShatterEngineInstance =>
     },
   };
 };
+
+export const grid: Effect = { name: 'grid', leavesNothing: false, create: createGridEngine };

@@ -110,6 +110,26 @@ This needs `clearRubbleAfter`. With it, a wrapper that unmounts while its effect
 
 While the UI is destroyed, changes to `opacity`, `pointerEvents` and `transition` in `style` wait until it is reset, so a re-render can't bring it back early. Other styles apply right away.
 
+### Only the effects you use
+
+The imports above bring all seven effects, about 48 kB gzipped with their dependencies. To make that less, import the effects themselves and pass them without quotes:
+
+```js
+import { shatter, melt } from 'domolition/effects';
+
+shatter(card, { effect: melt });
+```
+
+```tsx
+import { RageQuitWrapper, melt } from 'domolition/effects/react';
+
+<RageQuitWrapper effect={melt}>
+  <YourComponent/>
+</RageQuitWrapper>
+```
+
+Your bundler then leaves out the rest. On its own, `melt` or `disintegrate` comes to about 11 kB, `grid`, `implode`, `collapse` or `slice` to about 37 kB, and `glass` to about 44 kB. `effect` is required here, and everything else works the same. With `require()` you still get all seven.
+
 ## Physics Engines (Effects)
 
 DOMolition ships seven destruction engines, selected with `effect` (a prop on the wrapper, an option for `shatter()`). Try them all on the [demo page](https://zakiaminn.github.io/DOMolition/).

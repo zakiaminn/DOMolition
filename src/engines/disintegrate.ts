@@ -1,4 +1,4 @@
-import { clamp, createLoop, sourceScale, type ShatterEngineInstance, type ShatterOptions } from './shared';
+import { clamp, createLoop, sourceScale, type Effect, type ShatterEngineInstance, type ShatterOptions } from './shared';
 
 // Upper bound on dust grains, so big elements stay smooth.
 const MAX_PARTICLES = 9000;
@@ -165,3 +165,5 @@ export const createDisintegrateEngine = ({
     },
   };
 };
+
+export const disintegrate: Effect = { name: 'disintegrate', leavesNothing: true, create: createDisintegrateEngine };

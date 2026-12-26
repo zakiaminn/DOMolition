@@ -16,17 +16,24 @@ export const loadImage = (src: string) =>
 
 // Images that were read, as text and by address, so the next effect doesn't have to read them again.
 // The one used last is at the end. Above the limit, in characters, the first ones are forgotten.
-const remembered = new Map<string, string>();
 const REMEMBER_AT_MOST = 50_000_000;
-let rememberedSize = 0;
+
+// Every copy of this code finds them, by this key: each entry can come with its own, and two memories
+// would take up twice the room. A page can hold two versions, so don't change what is kept here (from
+// address to `data:` address in base64), only add another key.
+const IMAGES = Symbol.for('domolition.images');
+const page = globalThis as { [IMAGES]?: Map<string, string> };
+const memory = () => (page[IMAGES] ??= new Map());
 
 const remember = (address: string, image: string) => {
+  const remembered = memory();
   remembered.set(address, image);
-  rememberedSize += image.length;
+  let size = 0;
+  for (const { length } of remembered.values()) size += length;
   for (const [oldest, { length }] of remembered) {
-    if (rememberedSize <= REMEMBER_AT_MOST) break;
+    if (size <= REMEMBER_AT_MOST) break;
     remembered.delete(oldest);
-    rememberedSize -= length;
+    size -= length;
   }
 };
 
@@ -51,6 +58,7 @@ const reading = new Map<string, Promise<string>>();
 
 /** The image at an address, as a `data:` address. Blank if it can't be read, and then the next effect tries again. */
 const getImage = (address: string) => {
+  const remembered = memory();
   const known = remembered.get(address);
   if (known) {
     remembered.delete(address);
