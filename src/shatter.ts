@@ -110,6 +110,18 @@ const layoutSize = (element: Target, own: CSSStyleDeclaration) => {
   ];
 };
 
+/**
+ * True when margins inside the element can't stick out of it because of where it is on the page, such as
+ * in a flex container. Its copy isn't in there, so they could stick out of that.
+ */
+const keepsMarginsInside = (element: Element, { position, writingMode }: CSSStyleDeclaration) => {
+  let parent = parentOf(element);
+  while (parent && getComputedStyle(parent).display === 'contents') parent = parentOf(parent);
+  if (!parent) return false;
+  const around = getComputedStyle(parent);
+  return /absolute|fixed/.test(position) || /flex|grid|box/.test(around.display) || around.writingMode !== writingMode;
+};
+
 // Layout sizes are rounded, so a difference of less than a pixel isn't a scale.
 const ratio = (shown: number, laidOut: number) => (Math.abs(shown - laidOut) < 1 ? 1 : shown / laidOut);
 
@@ -141,6 +153,8 @@ const measure = (element: Target) => {
   if (own.position !== 'static') style.position = 'relative';
   // Or it would stand on a line of text, with room above it.
   if (element instanceof SVGElement) style.display = 'block';
+  // Margins never stick out of a float, and nothing else in it changes.
+  if (keepsMarginsInside(element, own)) style.cssFloat = 'left';
 
   if (!isTurned(matrix)) {
     const [x, y, z] = [matrix.m11, matrix.m22, matrix.m33].map((value) => (value < 0 ? -1 : 1));
@@ -178,8 +192,8 @@ const measure = (element: Target) => {
   style.transform = `translate(${x.start}px, ${y.start}px) scale(${x.scale}, ${y.scale}) ${matrix} translate(-50%, -50%)`;
   style.transformOrigin = '0 0';
   style.transformBox = 'border-box';
-  // No line of text to stand on.
-  style.display = own.display.replace(/^inline-?/, '') || 'block';
+  // No line of text to stand on. Browsers make a block of a float, or a table, or whatever is closest.
+  if (own.display.startsWith('inline')) style.cssFloat = 'left';
   if (own.width === 'auto') style.width = 'max-content';
   // Without this, a shadow would be cut off by the edges of the picture.
   if (own.clipPath === 'none') style.clipPath = 'inset(0)';

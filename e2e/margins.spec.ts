@@ -45,6 +45,7 @@ const staysIn: Record<string, string> = {
   'in fixed position': box('position: fixed; left: 90px; top: 80px'),
   'in a flex container': inside('display: flex', box()),
   'in a flex container, with display: contents in between': inside('display: flex', `<div style="display: contents">${box()}</div>`),
+  'in an old flex container': inside('display: -webkit-box; -webkit-box-orient: vertical', box()),
   'in a grid': inside('display: grid', box()),
   'in vertical text': inside('writing-mode: vertical-rl', box('writing-mode: horizontal-tb')),
   'that is a table': `<table id="target" style="background: khaki; border-spacing: 0"><tr><td style="padding: 0">${TWO}</td></tr></table>`,
