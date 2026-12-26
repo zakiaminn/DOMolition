@@ -1,4 +1,4 @@
-import type { DestructionEffect } from '../src/vanilla';
+import type { DestructionEffect } from '../src/shatter';
 import { expect, test } from './helpers';
 
 const EFFECTS: DestructionEffect[] = ['grid', 'glass', 'implode', 'collapse', 'slice', 'melt', 'disintegrate'];

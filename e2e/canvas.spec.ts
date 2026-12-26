@@ -1,5 +1,5 @@
 import type { Locator } from '@playwright/test';
-import type { DestructionEffect } from '../src/vanilla';
+import type { DestructionEffect } from '../src/shatter';
 import { expect, shatter, test } from './helpers';
 
 const CARD = '<div id="target" style="width: 200px; height: 120px; margin: 40px; background: teal"></div>';

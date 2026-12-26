@@ -1,4 +1,4 @@
-import type { DestructionEffect } from '../src/vanilla';
+import type { DestructionEffect } from '../src/shatter';
 import { differentPixels, expect, expectSameLook, freezeWithoutCracks, shatter, test } from './helpers';
 
 // Two blocks in opposite corners, so any shift or cut-off corner shows.

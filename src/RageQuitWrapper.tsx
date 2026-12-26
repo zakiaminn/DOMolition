@@ -1,6 +1,6 @@
 "use client";
 import React, { useEffect, useMemo, useRef, useState, useImperativeHandle, forwardRef } from 'react';
-import { shatter } from './vanilla';
+import { shatter } from './shatter';
 import type { DestructionEffect } from './engines';
 
 // Props for the wrapper. rows/cols dictate how many shards the UI breaks into.
