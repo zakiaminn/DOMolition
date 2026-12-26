@@ -31,7 +31,7 @@ const react: Options = {
 // Framework-free entry: `import { shatter } from 'domolition/vanilla'`.
 // Never imports React, so it works in Vue, Svelte, Astro, plain HTML...
 const vanilla: Options = {
-  entry: { vanilla: 'src/shatter.ts' },
+  entry: { vanilla: 'src/vanilla.ts' },
   dts: true,
 };
 
@@ -43,7 +43,7 @@ export default defineConfig([
   // Drop-in <script> build with everything bundled, exposed as window.DOMolition.
   // Served by unpkg/jsdelivr, so CodePens and bookmarklets can just load it.
   {
-    entry: { domolition: 'src/shatter.ts' },
+    entry: { domolition: 'src/vanilla.ts' },
     format: ['iife'],
     globalName: 'DOMolition',
     platform: 'browser',

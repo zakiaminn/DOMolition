@@ -34,6 +34,21 @@ export interface ShatterEngineInstance {
   destroy: () => void;
 }
 
+// Written out, not worked out from the effects themselves: that would pull the engines'
+// own types, and with them an import of matter-js, into the published type files.
+export type DestructionEffect = 'grid' | 'glass' | 'implode' | 'collapse' | 'slice' | 'melt' | 'disintegrate';
+
+/** One of the seven effects, to import and hand to `shatter()` or `RageQuitWrapper`. */
+export interface Effect {
+  readonly name: DestructionEffect;
+  /** Internal: nothing is left to look at once it's done, so its canvas goes too. The others leave rubble. */
+  readonly leavesNothing: boolean;
+  /** Internal: takes `ShatterOptions` and returns a `ShatterEngineInstance`. */
+  readonly create: (options: never) => unknown;
+}
+
+export const isEffect = (value: unknown): value is Effect => typeof (value as Effect | undefined)?.create === 'function';
+
 // One physics tick. Matter is happiest with a fixed step, so we accumulate real
 // frame time and step in fixed slices. That keeps 120Hz screens from running
 // the simulation at double speed.

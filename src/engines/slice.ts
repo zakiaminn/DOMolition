@@ -1,6 +1,6 @@
 import Matter from 'matter-js';
 import { addBounds, createPolyBody, drawPolyBody, isBodyDone } from './physics';
-import { STEP_MS, clamp, createLoop, type Point, type ShatterEngineInstance, type ShatterOptions } from './shared';
+import { STEP_MS, clamp, createLoop, type Point, type Effect, type ShatterEngineInstance, type ShatterOptions } from './shared';
 
 // Timeline, in physics ticks (60 per second).
 const SLASH_TICKS = 7; // the blade crosses the element
@@ -235,3 +235,5 @@ export const createSliceEngine = ({
     },
   };
 };
+
+export const slice: Effect = { name: 'slice', leavesNothing: false, create: createSliceEngine };

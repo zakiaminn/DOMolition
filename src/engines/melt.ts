@@ -1,4 +1,4 @@
-import { clamp, createLoop, sourceScale, type ShatterEngineInstance, type ShatterOptions } from './shared';
+import { clamp, createLoop, sourceScale, type Effect, type ShatterEngineInstance, type ShatterOptions } from './shared';
 
 // The slowest drips have come away from the top.
 const GONE_TICKS = 56;
@@ -88,3 +88,5 @@ export const createMeltEngine = ({
 
   return { start: loop.start, destroy: loop.stop };
 };
+
+export const melt: Effect = { name: 'melt', leavesNothing: true, create: createMeltEngine };

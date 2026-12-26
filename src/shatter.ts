@@ -1,13 +1,9 @@
 import { toSvg } from 'html-to-image';
-import { getEngine, type DestructionEffect, type ShatterEngineInstance } from './engines';
+import { isEffect, type Effect, type ShatterEngineInstance, type ShatterOptions } from './engines/shared';
 import { BLANK_IMAGE, loadImage, readImages } from './images';
 
-export { EFFECTS } from './engines';
-export type { DestructionEffect } from './engines';
-
-export interface ShatterConfig {
-  /** Which destruction engine to run. Default `'glass'`. */
-  effect?: DestructionEffect;
+/** Every option but the effect, which is a name in some entries and an imported effect in others. */
+export interface CommonConfig {
   /** Number of shards for `glass`. Default 150. */
   shardCount?: number;
   /** Grid rows for `grid`, `implode` and `collapse`. Default 10. */
@@ -36,12 +32,13 @@ export interface ShatterConfig {
   reducedMotion?: 'respect' | 'ignore';
 }
 
+export interface ShatterConfig extends CommonConfig {
+  /** The effect to play, such as `melt`. Imported, not a name. */
+  effect: Effect;
+}
+
 // How long the reduced-motion fade takes. Short, and opacity only: no movement.
 const REDUCED_MOTION_FADE_MS = 200;
-
-// Effects with nothing left to look at once they are done, so their canvas goes too.
-// The others leave rubble.
-const LEAVES_NOTHING: DestructionEffect[] = ['implode', 'melt', 'disintegrate'];
 
 export interface ShatterHandle {
   /**
@@ -96,7 +93,7 @@ const transformOnScreen = (element: Element) => {
 const isTurned = ({ m12, m13, m21, m23 }: DOMMatrix) => [m12, m13, m21, m23].some((value) => Math.abs(value) > 1e-6);
 
 /** What `shatter()` can destroy: an HTML element, or a whole `<svg>`. */
-type Target = HTMLElement | SVGSVGElement;
+export type Target = HTMLElement | SVGSVGElement;
 
 /** True for a shape in an SVG, or an `<svg>` in another one. These have no box of their own on the page. */
 const isInsideSvg = ({ parentElement: parent }: Element) =>
@@ -564,16 +561,16 @@ const running = new WeakMap<Target, (onComplete?: () => void) => ShatterHandle>(
  * the element is back to normal, so the next call starts fresh.
  *
  * ```js
- * import { shatter } from 'domolition/vanilla';
+ * import { shatter, melt } from 'domolition/effects';
  * const card = document.querySelector('#card');
- * const handle = shatter(card, { effect: 'glass', clearRubbleAfter: 800 });
+ * const handle = shatter(card, { effect: melt });
  * await handle.gone;
  * card.remove(); // or handle.reset() to bring it back
  * ```
  */
-export const shatter = (element: Target, config: ShatterConfig = {}): ShatterHandle => {
+export const shatter = (element: Target, config: ShatterConfig): ShatterHandle => {
   const {
-    effect = 'glass',
+    effect,
     shardCount = 150,
     rows = 10,
     cols = 8,
@@ -581,7 +578,7 @@ export const shatter = (element: Target, config: ShatterConfig = {}): ShatterHan
     clearRubbleAfter,
     zIndex = 2147483000,
     reducedMotion = 'respect',
-  } = config;
+  } = config ?? ({} as Partial<ShatterConfig>);
 
   // Already being destroyed. Starting again would save the hidden styles as the
   // ones to restore, and take a picture of an element that can't be seen.
@@ -711,6 +708,12 @@ export const shatter = (element: Target, config: ShatterConfig = {}): ShatterHan
     rejectFinished(error);
   };
 
+  if (!isEffect(effect)) {
+    const given = typeof effect === 'string' ? `'${effect}'` : String(effect);
+    fail(new TypeError(`DOMolition: effect has to be an imported effect, such as melt from 'domolition/effects', not ${given}`));
+    return handle;
+  }
+
   if (isInsideSvg(element)) {
     fail(new TypeError(`DOMolition: can't destroy a <${element.localName}> inside an <svg>, only the whole <svg>`));
     return handle;
@@ -787,7 +790,7 @@ export const shatter = (element: Target, config: ShatterConfig = {}): ShatterHan
 
       canvas = document.createElement('canvas');
       canvas.setAttribute('aria-hidden', 'true');
-      canvas.dataset.domolition = effect;
+      canvas.dataset.domolition = effect.name;
       const inTopLayer = isInTopLayer(element);
       Object.assign(canvas.style, {
         // Popovers come with a border, padding, a background and more, which would move the picture.
@@ -811,7 +814,8 @@ export const shatter = (element: Target, config: ShatterConfig = {}): ShatterHan
       hideElement();
 
       // 3. Simulation: hand the bitmap to the chosen engine.
-      engine = getEngine(effect)({
+      const create = effect.create as (options: ShatterOptions) => ShatterEngineInstance;
+      engine = create({
         width,
         height,
         shardCount,
@@ -827,7 +831,7 @@ export const shatter = (element: Target, config: ShatterConfig = {}): ShatterHan
         onGone: resolveGone,
         onComplete: (settled) => {
           if (isReset) return;
-          if (LEAVES_NOTHING.includes(effect)) {
+          if (effect.leavesNothing) {
             // Cut off by the time limit (very large elements): fade what's left, or it would pop out of view.
             if (!settled) return fadeCanvas(finish);
             removeCanvas();

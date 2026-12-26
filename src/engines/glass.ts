@@ -1,7 +1,7 @@
 import Matter from 'matter-js';
 import { Delaunay } from 'd3-delaunay';
 import { addBounds, createPolyBody, drawPolyBody, isBodyDone, keepVisible } from './physics';
-import { createLoop, seededRandom, type ShatterEngineInstance, type ShatterOptions } from './shared';
+import { createLoop, seededRandom, type Effect, type ShatterEngineInstance, type ShatterOptions } from './shared';
 
 // Kept for backwards compatibility with anything importing types from here.
 export type { ShatterEngineInstance, ShatterOptions } from './shared';
@@ -166,3 +166,5 @@ export const createGlassEngine = (opts: ShatterOptions): ShatterEngineInstance =
     },
   };
 };
+
+export const glass: Effect = { name: 'glass', leavesNothing: false, create: createGlassEngine };

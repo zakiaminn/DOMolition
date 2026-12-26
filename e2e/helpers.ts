@@ -3,7 +3,7 @@ import { createServer, type RequestListener } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { test as base, expect, type Locator, type Page } from '@playwright/test';
-import type * as DOMolition from '../src/shatter';
+import type * as DOMolition from '../src/vanilla';
 
 declare global {
   interface Window {
