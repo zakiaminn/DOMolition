@@ -545,10 +545,14 @@ const showInTopLayer = (canvas: HTMLCanvasElement) => {
 };
 
 /**
- * Elements that have been shattered and not put back yet. Calling the entry adds
+ * Where an element that has been shattered and not put back yet keeps its run. Calling it adds
  * another `onComplete` to that run and returns its handle.
+ *
+ * It is on the element, under a key that every copy of this code finds: each entry can come with its
+ * own, and a page can hold two versions. So don't change what is kept here, only add another key.
  */
-const running = new WeakMap<Target, (onComplete?: () => void) => ShatterHandle>();
+const RUN = Symbol.for('domolition.run');
+type Run = (onComplete?: () => void) => ShatterHandle;
 
 /**
  * Blow up an HTML element or a whole `<svg>`. Snapshots it, hides the real one (layout is kept, so
@@ -582,7 +586,8 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
 
   // Already being destroyed. Starting again would save the hidden styles as the
   // ones to restore, and take a picture of an element that can't be seen.
-  const join = running.get(element);
+  const marked: Target & { [RUN]?: Run } = element;
+  const join = marked[RUN];
   if (join) return join(onComplete);
 
   // Remember the inline styles and `inert` so reset() restores them exactly.
@@ -667,7 +672,7 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
 
   const restore = () => {
     isReset = true;
-    running.delete(element);
+    delete marked[RUN];
     clearTimeout(fadeTimer);
     removeCanvas();
     element.style.transition = prevTransition;
@@ -696,10 +701,10 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
     finished,
     reset,
   };
-  running.set(element, (callback) => {
+  marked[RUN] = (callback) => {
     addOnComplete(callback);
     return handle;
-  });
+  };
 
   // Leaves the page as we found it.
   const fail = (error: unknown) => {
