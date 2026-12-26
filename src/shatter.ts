@@ -513,6 +513,26 @@ const keepParts = (element: Element) => {
 };
 
 /**
+ * True when the browser can't read back how it writes rounded corners itself. The picture is made of written
+ * styles, so its corners would be square. WebKit writes them together with their shape: `corner: superellipse(1) 20px`.
+ */
+const losesCorners = () => {
+  const { style } = document.createElement('p');
+  style.cssText = 'border-radius: 1px; corner-shape: round';
+  const written = style.cssText;
+  style.cssText = written;
+  return !style.borderRadius;
+};
+
+/** Makes the browser write the corners in a finished copy, and their shape, in a way that it can read back. */
+const keepCorners = (copy: Element) => {
+  for (const { style } of [copy, ...copy.querySelectorAll('*')] as HTMLElement[]) {
+    // Styles are only written as one when all of them are important, or none.
+    style?.setProperty('corner-shape', style.getPropertyValue('corner-shape'), 'important');
+  }
+};
+
+/**
  * Puts an empty block above the copy in a finished picture. A margin inside the element can stick out of it.
  * On the page that is room around it, but in the picture it would push the copy down. Margins that touch
  * count as one: the biggest plus the most negative. With those of this block that is always 0.
@@ -790,6 +810,11 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
         // Not to pass any fonts: html-to-image looks here when the copy is finished, right before it would
         // read the images in it. So that is when we do that.
         get fontEmbedCSS() {
+          if (losesCorners()) {
+            if (copy) keepCorners(copy);
+            // A canvas, a video or an iframe, copied in another way (see `onCopy`). Without their shape, the corners are round.
+            else Object.assign(picture.style, { cornerShape: '' });
+          }
           if (copy) addImages ??= readImages(copy);
           return undefined;
         },
