@@ -108,6 +108,10 @@ export const keepChoice = (node: HTMLImageElement | HTMLSourceElement, copy: HTM
   if (complete && /none|scale-down/.test(getComputedStyle(node).objectFit)) ownWidths.set(image, naturalWidth);
 };
 
+/** Puts HTML in a finished picture, above the copy. */
+export const putFirst = (picture: string, html: string) =>
+  picture.replace(/foreignObject.*?%3E/, (start) => start + encodeURIComponent(html));
+
 /** An image as it goes in a `srcset`, with its width in pixels. */
 const withPixels = async (image: string | Promise<string>) => {
   const address = await image;

@@ -1,6 +1,6 @@
 import { toSvg } from 'html-to-image';
 import { isEffect, type Effect, type ShatterEngineInstance, type ShatterOptions } from './engines/shared';
-import { BLANK_IMAGE, hasChoice, keepChoice, loadImage, readImages } from './images';
+import { BLANK_IMAGE, hasChoice, keepChoice, loadImage, putFirst, readImages } from './images';
 
 /** Every option but the effect, which is a name in some entries and an imported effect in others. */
 export interface CommonConfig {
@@ -537,10 +537,8 @@ const keepCorners = (copy: Element) => {
  * On the page that is room around it, but in the picture it would push the copy down. Margins that touch
  * count as one: the biggest plus the most negative. With those of this block that is always 0.
  */
-const holdInPlace = (svg: string) => {
-  const block = '<div xmlns="http://www.w3.org/1999/xhtml" style="all:initial;display:block;margin:1e6px 0 -1e6px"></div>';
-  return svg.replace(/foreignObject.*?%3E/, (start) => start + encodeURIComponent(block));
-};
+const holdInPlace = (svg: string) =>
+  putFirst(svg, '<div xmlns="http://www.w3.org/1999/xhtml" style="all:initial;display:block;margin:1e6px 0 -1e6px"></div>');
 
 /** The longest side a canvas can have in every browser, in device pixels. */
 const MAX_CANVAS_SIDE = 16384;
