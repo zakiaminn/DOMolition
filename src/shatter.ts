@@ -1,6 +1,6 @@
 import { toSvg } from 'html-to-image';
 import { isEffect, type Effect, type ShatterEngineInstance, type ShatterOptions } from './engines/shared';
-import { BLANK_IMAGE, loadImage, readImages } from './images';
+import { BLANK_IMAGE, hasChoice, keepChoice, loadImage, readImages } from './images';
 
 /** Every option but the effect, which is a name in some entries and an imported effect in others. */
 export interface CommonConfig {
@@ -773,6 +773,7 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
       const beforeCopy = (node: Node) => {
         keepScroll(node, caught, skipped);
         keepSvgs(node, caught);
+        if (hasChoice(node)) onCopy(node, caught, (copy) => keepChoice(node, copy));
         return !skipped.has(node);
       };
       beforeCopy(element);
