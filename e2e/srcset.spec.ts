@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { css, expect, expectPaintedAt, expectSameLook, shatter, test, type Color } from './helpers';
 
 const RED: Color = [200, 0, 0];
@@ -28,6 +28,9 @@ const block = 'style="display: block"';
 const picture = (sources: string, image = `<img src="/blue-40.svg" ${block}>`, style = '') =>
   `<picture style="${style}">${sources}${image}</picture>`;
 const atOwnSize = (fit: string) => `style="display: block; width: 60px; height: 60px; object-fit: ${fit}"`;
+/** Waits for an image that was added or changed after `render`. */
+const loaded = (image: Locator) =>
+  expect.poll(() => image.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth > 0)).toBe(true);
 const inTarget = (html: string) => `<div id="target" style="width: 200px; height: 120px">${html}</div>`;
 
 const looks: Record<string, string> = {
@@ -95,8 +98,8 @@ test('looks the same as on screen: a <picture> in a shadow root', async ({ rende
   const target = await render(inTarget('<div id="host"></div>'));
   await page.locator('#host').evaluate((host, html) => {
     host.attachShadow({ mode: 'open' }).innerHTML = html;
-    return host.shadowRoot!.querySelector('img')!.decode();
   }, picture('<source srcset="/red-40.svg">'));
+  await loaded(page.locator('#host img'));
   await expectSameLook(page, target);
 });
 
@@ -106,9 +109,9 @@ test('looks the same as on screen: a <picture> in an iframe', async ({ render, p
   await page.locator('iframe').evaluate((iframe: HTMLIFrameElement, html) => {
     iframe.contentDocument!.body.style.margin = '0';
     iframe.contentDocument!.body.innerHTML = html;
-    return iframe.contentDocument!.querySelector('img')!.decode();
     // The effect has everything in an iframe twice, one below the other. This puts both in one place.
   }, picture('<source srcset="/red-40.svg">', undefined, 'position: absolute; top: 0; left: 0'));
+  await loaded(page.frameLocator('iframe').locator('img'));
   await expectSameLook(page, target);
 });
 
@@ -118,8 +121,8 @@ test('looks the same as on screen: a <picture> with blob: addresses', async ({ r
     const [red, blue] = files.map((file) => URL.createObjectURL(new Blob([file], { type: 'image/svg+xml' })));
     element.querySelector('source')!.srcset = red;
     element.querySelector('img')!.src = blue;
-    return element.querySelector('img')!.decode();
   }, [svg(RED, 40), svg(BLUE, 40)]);
+  await loaded(target.locator('img'));
   await expectSameLook(page, target);
 });
 
