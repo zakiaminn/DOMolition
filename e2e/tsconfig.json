@@ -3,6 +3,12 @@
   "compilerOptions": {
     "moduleResolution": "bundler",
     "types": ["node"],
+    "paths": {
+      "domolition": ["../src/index.ts"],
+      "domolition/vanilla": ["../src/vanilla.ts"],
+      "domolition/effects": ["../src/effects.ts"],
+      "domolition/effects/react": ["../src/effects-react.ts"]
+    },
     "declaration": false,
     "emitDeclarationOnly": false,
     "noEmit": true
