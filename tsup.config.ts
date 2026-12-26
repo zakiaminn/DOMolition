@@ -35,11 +35,37 @@ const vanilla: Options = {
   dts: true,
 };
 
+// The entries where an effect is an import instead of a name, with and without React.
+const effects: Options = { entry: { effects: 'src/effects.ts' }, dts: true };
+const effectsReact: Options = { ...react, entry: { 'effects-react': 'src/effects-react.ts' } };
+
+// As ES modules these keep one file per source file. matter-js doesn't say that it can be left out
+// when nothing uses it, so bundlers only do that when they can leave out the whole file that imports it.
+const modules: Options = {
+  entry: ['src/**/*.{ts,tsx}', '!src/index.ts', '!src/vanilla.ts', '!src/engines/index.ts'],
+  outDir: 'dist/esm',
+  format: ['esm'],
+  esbuildPlugins: [
+    {
+      name: 'one-file-each',
+      setup: (build) =>
+        build.onResolve({ filter: /^\./ }, ({ path, kind }) =>
+          kind === 'import-statement' ? { path: `${path}.mjs`, external: true } : undefined
+        ),
+    },
+  ],
+};
+
 export default defineConfig([
   { ...react, ...commonJs },
   { ...react, ...esm },
   { ...vanilla, ...commonJs },
   { ...vanilla, ...esm },
+  { ...effects, ...commonJs },
+  { ...effectsReact, ...commonJs },
+  { ...effects, ...esm, dts: { only: true } },
+  { ...effectsReact, ...esm, dts: { only: true } },
+  modules,
   // Drop-in <script> build with everything bundled, exposed as window.DOMolition.
   // Served by unpkg/jsdelivr, so CodePens and bookmarklets can just load it.
   {

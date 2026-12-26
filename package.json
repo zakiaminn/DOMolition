@@ -26,12 +26,38 @@
         "default": "./dist/vanilla.js"
       }
     },
+    "./effects": {
+      "import": {
+        "types": "./dist/effects.d.mts",
+        "default": "./dist/esm/effects.mjs"
+      },
+      "require": {
+        "types": "./dist/effects.d.ts",
+        "default": "./dist/effects.js"
+      }
+    },
+    "./effects/react": {
+      "import": {
+        "types": "./dist/effects-react.d.mts",
+        "default": "./dist/esm/effects-react.mjs"
+      },
+      "require": {
+        "types": "./dist/effects-react.d.ts",
+        "default": "./dist/effects-react.js"
+      }
+    },
     "./package.json": "./package.json"
   },
   "typesVersions": {
     "*": {
       "vanilla": [
         "./dist/vanilla.d.ts"
+      ],
+      "effects": [
+        "./dist/effects.d.ts"
+      ],
+      "effects/react": [
+        "./dist/effects-react.d.ts"
       ]
     }
   },
