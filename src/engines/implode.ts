@@ -1,11 +1,6 @@
 import Matter from 'matter-js';
-import {
-  createGridBodies,
-  createLoop,
-  drawRectBody,
-  type ShatterEngineInstance,
-  type ShatterOptions,
-} from './shared';
+import { createGridBodies, drawRectBody } from './physics';
+import { createLoop, type ShatterEngineInstance, type ShatterOptions } from './shared';
 
 // The pieces have come loose and left the edges.
 const GONE_TICKS = 45;

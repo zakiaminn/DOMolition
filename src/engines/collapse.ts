@@ -1,16 +1,6 @@
 import Matter from 'matter-js';
-import {
-  addBounds,
-  clamp,
-  createGridBodies,
-  createLoop,
-  drawRectBody,
-  isBodyDone,
-  keepVisible,
-  STEP_MS,
-  type ShatterEngineInstance,
-  type ShatterOptions,
-} from './shared';
+import { addBounds, createGridBodies, drawRectBody, isBodyDone, keepVisible } from './physics';
+import { clamp, createLoop, STEP_MS, type ShatterEngineInstance, type ShatterOptions } from './shared';
 
 // How long the building rumbles before the charges go.
 const RUMBLE_MS = 320;

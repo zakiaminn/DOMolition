@@ -1,16 +1,7 @@
 import Matter from 'matter-js';
 import { Delaunay } from 'd3-delaunay';
-import {
-  addBounds,
-  createLoop,
-  createPolyBody,
-  drawPolyBody,
-  isBodyDone,
-  keepVisible,
-  seededRandom,
-  type ShatterEngineInstance,
-  type ShatterOptions,
-} from './shared';
+import { addBounds, createPolyBody, drawPolyBody, isBodyDone, keepVisible } from './physics';
+import { createLoop, seededRandom, type ShatterEngineInstance, type ShatterOptions } from './shared';
 
 // Kept for backwards compatibility with anything importing types from here.
 export type { ShatterEngineInstance, ShatterOptions } from './shared';
