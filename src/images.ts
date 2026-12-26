@@ -112,6 +112,12 @@ export const keepChoice = (node: HTMLImageElement | HTMLSourceElement, copy: HTM
 export const putFirst = (picture: string, html: string) =>
   picture.replace(/foreignObject.*?%3E/, (start) => start + encodeURIComponent(html));
 
+/** Makes every `<img>` in a finished picture decode at once, for the few elements that `readImages` doesn't get. */
+export const decodeAtOnce = (picture: string) =>
+  picture.replace(/%3Cimg%20.*?%3E/g, (tag) =>
+    tag.replace(/%20decoding%3D%22.*?%22/, '').replace('%20', '%20decoding%3D%22sync%22%20')
+  );
+
 /** An image as it goes in a `srcset`, with its width in pixels. */
 const withPixels = async (image: string | Promise<string>) => {
   const address = await image;
@@ -140,6 +146,8 @@ export const readImages = (copy: Element) => {
     // Not with `instanceof`: that is false for what comes out of an iframe.
     if (node.localName === 'img') {
       const image = node as HTMLImageElement;
+      // At once. Otherwise WebKit only starts decoding a photo when it draws it, and leaves it out that first time.
+      image.decoding = 'sync';
       const width = ownWidths.get(image);
       if (width) {
         // Browsers get its scale from these two, and then don't look at `src`.

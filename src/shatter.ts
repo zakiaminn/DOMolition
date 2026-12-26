@@ -1,6 +1,6 @@
 import { toSvg } from 'html-to-image';
 import { isEffect, type Effect, type ShatterEngineInstance, type ShatterOptions } from './engines/shared';
-import { BLANK_IMAGE, hasChoice, keepChoice, loadImage, putFirst, readImages } from './images';
+import { BLANK_IMAGE, decodeAtOnce, hasChoice, keepChoice, loadImage, putFirst, readImages } from './images';
 
 /** Every option but the effect, which is a name in some entries and an imported effect in others. */
 export interface CommonConfig {
@@ -825,7 +825,8 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
           if (event instanceof Event && event.target instanceof HTMLImageElement) event.target.src = BLANK_IMAGE;
         },
       }).finally(() => caught.forEach((node) => Reflect.deleteProperty(node, 'cloneNode')));
-      const sourceCanvas = await draw(holdInPlace(addImages ? await addImages(svg) : svg), picture.width * dpr, picture.height * dpr);
+      const withImages = addImages ? await addImages(svg) : decodeAtOnce(svg);
+      const sourceCanvas = await draw(holdInPlace(withImages), picture.width * dpr, picture.height * dpr);
       if (isReset) return;
 
       // 2. The swap: hide the real element but keep it in the layout.
