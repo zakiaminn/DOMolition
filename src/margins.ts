@@ -15,9 +15,14 @@ const isOutOfFlow = ({ position }: CSSStyleDeclaration) => /absolute|fixed/.test
 // Older browsers don't have it.
 const zoomOf = ({ zoom }: CSSStyleDeclaration) => parseFloat(zoom) || 1;
 
+/** What the browser shows in a box. With a slot or a shadow root, that isn't what is in it. */
+export const contentOf = (box: Element): Node[] => [
+  ...(box.localName === 'slot' ? (box as HTMLSlotElement).assignedNodes() : (box.shadowRoot ?? box).childNodes),
+];
+
 /** Everything in a box, in order. Blocks in a link or another inline element count as in the box itself. */
 const partsOf = (box: Element): Part[] =>
-  [...(box instanceof HTMLSlotElement ? box.assignedNodes() : (box.shadowRoot ?? box).childNodes)].flatMap((node): Part[] => {
+  contentOf(box).flatMap((node): Part[] => {
     if (node instanceof Text) return /\S/.test(node.data) ? [{ node, isBlock: false }] : [];
     if (!(node instanceof Element)) return [];
     const style = getComputedStyle(node);

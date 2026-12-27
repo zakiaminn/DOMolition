@@ -183,12 +183,6 @@ const decodeFirst = (style: string) => {
   return `<img xmlns="http://www.w3.org/1999/xhtml" decoding="sync" style="${hidden};${escaped}"/>`;
 };
 
-/** Makes every `<img>` in a finished picture decode at once, for the few elements that `readImages` doesn't get. */
-export const decodeAtOnce = (picture: string) =>
-  picture.replace(/%3Cimg%20.*?%3E/g, (tag) =>
-    tag.replace(/%20decoding%3D%22.*?%22/, '').replace('%20', '%20decoding%3D%22sync%22%20')
-  );
-
 /** An image as it goes in a `srcset`, with its width in pixels. */
 const withPixels = async (image: string | Promise<string>) => {
   const address = await image;
@@ -206,16 +200,19 @@ export const createImages = (limit: AbortSignal) => {
   // For what isn't there when the time is up.
   const late = new Promise<string>((resolve) => (limit.onabort = () => resolve(BLANK_IMAGE)));
   const images: Array<Promise<string>> = [];
-  // Always eight digits: then the number is still there after html-to-image reads the blank image of a poster.
-  const mark = (image: string | Promise<string>) => BLANK_IMAGE + (FIRST_MARK - 1 + images.push(Promise.race([image, late])));
+  const mark = (image: string | Promise<string>, instead = () => BLANK_IMAGE) => {
+    const read = Promise.race([image, late]).then((read) => (read === BLANK_IMAGE ? instead() : read));
+    return BLANK_IMAGE + (FIRST_MARK - 1 + images.push(read));
+  };
   const link = document.createElement('a');
   const marks = new Map<string, string>();
-  /** Starts reading the image at an address, if there is one. */
-  const markFor = (address: string | null) => {
-    if (!address) return BLANK_IMAGE;
+  /** Starts reading the image at an address, if there is one. `instead` is for when it can't be read. */
+  const markFor = (address: string | null, instead?: () => string) => {
+    if (!address) return instead?.() ?? BLANK_IMAGE;
     if (isData(address)) return address;
     // In full: the same relative address can mean another file later on.
     link.href = address;
+    if (instead) return mark(getImage(link.href), instead);
     const marked = marks.get(link.href) ?? mark(getImage(link.href));
     marks.set(link.href, marked);
     return marked;
