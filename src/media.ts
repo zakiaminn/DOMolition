@@ -20,8 +20,8 @@ export const mediaIn = (node: Element) => contentOf(copiedFrom(node)).filter(isM
  * True when the poster of a video is on screen. Browsers don't tell, but they show it until the video plays or is
  * moved to another time. One that was only moved back to its start looks the same from here.
  */
-const showsPoster = ({ played, currentTime, paused, readyState }: HTMLVideoElement) =>
-  !played.length && !currentTime && (paused || readyState < 2);
+const showsPoster = ({ clientWidth, played, currentTime, paused, readyState }: HTMLVideoElement) =>
+  clientWidth && !played.length && !currentTime && (paused || readyState < 2);
 
 /** The frame of a video that is on screen, with as many pixels as it has there, or as the video has. */
 const frameOf = (video: HTMLVideoElement) => {
@@ -36,13 +36,15 @@ const frameOf = (video: HTMLVideoElement) => {
   return canvas;
 };
 
-/** What is on it, as a `data:` address. Blank if that is from another site, and the browser won't let us read it. */
+/** What is on it, as a `data:` address. Blank if the browser won't let us read that. */
 const read = (media: Media) => {
   try {
     const image = (isVideo(media) ? frameOf(media) : media).toDataURL();
     // Without a size there is nothing after the comma.
     if (image !== 'data:,') return image;
-  } catch {}
+  } catch {
+    // It is from another site.
+  }
   return BLANK_IMAGE;
 };
 

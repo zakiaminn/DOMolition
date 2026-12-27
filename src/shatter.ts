@@ -813,8 +813,8 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
           places.get(node)?.append(toImage(node, images));
           return false;
         }
-        const media = mediaIn(node as Element);
-        if (media.length) onCopy(copiedFrom(node as Element), caught, (copy) => media.forEach((one) => places.set(one, copy)));
+        const inside = mediaIn(node as Element);
+        if (inside.length) onCopy(copiedFrom(node as Element), caught, (copy) => inside.forEach((one) => places.set(one, copy)));
         marginsIn(node).forEach(([box, found]) => onCopy(box, caught, (copy) => void margins.push([copy as HTMLElement, found])));
         keepScroll(node, caught, skipped);
         keepSvgs(node, caught);
