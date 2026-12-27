@@ -55,8 +55,12 @@ export const layoutSize = (element: Target) => {
 
 type Styles = Partial<CSSStyleDeclaration>;
 
-// Older browsers don't have it.
-const zoomOf = (node: Element) => node.currentCSSZoom ?? 1;
+/** How much an element is zoomed, with everything around it. Not every browser has `currentCSSZoom` for that. */
+const zoomOf = (element: Element) => {
+  let zoom = 1;
+  for (let node: Element | null = element; node; node = parentOf(node)) zoom *= parseFloat(getComputedStyle(node).zoom) || 1;
+  return zoom;
+};
 
 /** True when fixed or absolute parts in this box get their place from it. `changed` is what its copy has instead. */
 const isAnchor = (node: Element, isFixed: boolean, changed: Styles = {}) => {
