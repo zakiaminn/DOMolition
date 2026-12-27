@@ -6,6 +6,9 @@ import {
 } from './images';
 import { marginsIn, setMargins } from './margins';
 import { copiedFrom, isMedia, mediaIn, setStyles, toImage } from './media';
+import { isTurned, layoutSize, parentOf, transformOnScreen, type Target } from './places';
+
+export type { Target };
 
 /** Every option but the effect, which is a name in some entries and an imported effect in others. */
 export interface CommonConfig {
@@ -64,56 +67,9 @@ export const prefersReducedMotion = () =>
   typeof window.matchMedia === 'function' &&
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** The element around this one. Also out of slots and shadow roots: dialog components keep their <dialog> in there. */
-const parentOf = (node: Element): Element | null => {
-  const root = node.getRootNode();
-  return node.assignedSlot ?? node.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
-};
-
-/** Everything that turns, scales or mirrors the element on screen, from itself up to the page. Not where it is. */
-const transformOnScreen = (element: Element) => {
-  let matrix = new DOMMatrix();
-  for (let node: Element | null = element; node; node = parentOf(node)) {
-    const { display, transform, scale, rotate } = getComputedStyle(node);
-    // Does nothing to text in a line, but browsers do report it.
-    if (display === 'inline' && !node.clientWidth) continue;
-    matrix = new DOMMatrix(transform).multiply(matrix);
-    // Older browsers don't have these two properties.
-    if (scale && scale !== 'none') {
-      const [x, y = x] = scale.split(' ').map(Number);
-      matrix = new DOMMatrix().scale(x, y).multiply(matrix);
-    }
-    if (rotate && rotate !== 'none') {
-      // `30deg`, `x 30deg` or `1 1 0 30deg`.
-      const [angle, ...axis] = rotate.split(' ').reverse();
-      const turn = axis.length === 3 ? `3d(${axis.reverse()},${angle})` : `${(axis[0] ?? 'z').toUpperCase()}(${angle})`;
-      matrix = new DOMMatrix(`rotate${turn}`).multiply(matrix);
-    }
-  }
-  matrix.m41 = matrix.m42 = matrix.m43 = 0;
-  return matrix;
-};
-
-/** True when a transform rotates or skews, and not only scales and mirrors. */
-const isTurned = ({ m12, m13, m21, m23 }: DOMMatrix) => [m12, m13, m21, m23].some((value) => Math.abs(value) > 1e-6);
-
-/** What `shatter()` can destroy: an HTML element, or a whole `<svg>`. */
-export type Target = HTMLElement | SVGSVGElement;
-
 /** True for a shape in an SVG, or an `<svg>` in another one. These have no box of their own on the page. */
 const isInsideSvg = ({ parentElement: parent }: Element) =>
   parent instanceof SVGElement && !(parent instanceof SVGForeignObjectElement);
-
-/** The size in the layout. An `<svg>` has no `offsetWidth`, but no scrollbars either. */
-const layoutSize = (element: Target, own: CSSStyleDeclaration) => {
-  if (!(element instanceof SVGElement)) return [element.offsetWidth, element.offsetHeight];
-  if (!element.getClientRects().length) return [0, 0];
-  const { borderLeftWidth, borderRightWidth, borderTopWidth, borderBottomWidth } = own;
-  return [
-    element.clientWidth + parseFloat(borderLeftWidth) + parseFloat(borderRightWidth),
-    element.clientHeight + parseFloat(borderTopWidth) + parseFloat(borderBottomWidth),
-  ];
-};
 
 /**
  * True when margins inside the element can't stick out of it because of where it is on the page, such as
@@ -138,7 +94,7 @@ const ratio = (shown: number, laidOut: number) => (Math.abs(shown - laidOut) < 1
  */
 const measure = (element: Target) => {
   const own = getComputedStyle(element);
-  const [offsetWidth, offsetHeight] = layoutSize(element, own);
+  const [offsetWidth, offsetHeight] = layoutSize(element);
   const rect = element.getBoundingClientRect();
   const matrix = transformOnScreen(element);
   const middle = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
