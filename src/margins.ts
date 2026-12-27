@@ -30,17 +30,16 @@ const partsOf = (box: Element): Part[] =>
     return [{ node, style, isBlock: isBlock(style) }];
   });
 
-/** Where a box is before anything turns, scales or moves it. */
-const placeInLayout = (box: HTMLElement) => {
-  const place = { left: 0, top: 0, width: box.offsetWidth, height: box.offsetHeight };
+/** Where a box starts before anything turns, scales or moves it. */
+const startInLayout = (box: HTMLElement, side: 'Top' | 'Left') => {
+  let start = 0;
   let parent: HTMLElement | null;
   for (let node = box; (parent = node.offsetParent as HTMLElement | null); node = parent) {
-    const { position, left, top } = getComputedStyle(node);
-    const isMoved = position === 'relative';
-    place.left += node.offsetLeft + parent.clientLeft - ((isMoved && parseFloat(left)) || 0);
-    place.top += node.offsetTop + parent.clientTop - ((isMoved && parseFloat(top)) || 0);
+    start += node[`offset${side}`] + parent[`client${side}`];
+    const style = getComputedStyle(node);
+    if (style.position === 'relative') start -= parseFloat(side === 'Top' ? style.top : style.left) || 0;
   }
-  return place;
+  return start;
 };
 
 const placeOnScreen = (node: Node) => {
@@ -51,12 +50,20 @@ const placeOnScreen = (node: Node) => {
 
 /** Where two parts start and end, in the direction in which blocks follow each other. */
 const edgesOf = (writingMode: string, ...nodes: [Node, Node]) => {
+  const isDown = writingMode.startsWith('horizontal');
   // Text and an `<svg>` only have a place on screen. And with a `zoom`, places in the layout can't be compared.
   const inLayout = nodes.every((node) => node instanceof HTMLElement && zoomOf(getComputedStyle(node)) === 1);
   return nodes.map((node) => {
-    const { left, top, width, height } = inLayout ? placeInLayout(node as HTMLElement) : placeOnScreen(node);
-    if (writingMode.startsWith('horizontal')) return { Start: top, End: top + height };
-    return writingMode.endsWith('rl') ? { Start: -left - width, End: -left } : { Start: left, End: left + width };
+    let start: number;
+    let size: number;
+    if (inLayout) {
+      start = startInLayout(node as HTMLElement, isDown ? 'Top' : 'Left');
+      size = (node as HTMLElement)[isDown ? 'offsetHeight' : 'offsetWidth'];
+    } else {
+      const { left, top, width, height } = placeOnScreen(node);
+      [start, size] = isDown ? [top, height] : [left, width];
+    }
+    return writingMode.endsWith('rl') ? { Start: -start - size, End: -start } : { Start: start, End: start + size };
   });
 };
 
