@@ -86,12 +86,31 @@ export const hasChoice = (node: Node): node is HTMLImageElement | HTMLSourceElem
   return (localName === 'img' && !!srcset) || (/^(img|source)$/.test(localName) && parentElement?.localName === 'picture');
 };
 
+/** True for an `<img>` that is still loading, or lazy and not asked for yet. What is in a `data:` address is there at once. */
+export const isLoading = (node: Node): node is HTMLImageElement => {
+  const { localName, complete, src } = node as HTMLImageElement;
+  return localName === 'img' && !complete && !isData(src);
+};
+
+/**
+ * True for an `<img>` that still shows its old image while it loads another one. Firefox tells: an image that is
+ * all there can go on a canvas. Other browsers don't, but there an image that has no size of its own only takes up
+ * room when it shows something. When it does have a size, there is no way to know.
+ */
+const showsOldImage = (image: HTMLImageElement) => {
+  if (image.naturalWidth) return !!document.createElement('canvas').getContext('2d')!.createPattern(image, 'repeat');
+  const { width, height } = getComputedStyle(image);
+  const own = image.computedStyleMap?.();
+  return `${own?.get('width')} ${own?.get('height')}` === 'auto auto' && parseFloat(width) > 0 && parseFloat(height) > 0;
+};
+
 // How wide a chosen file is by itself on the page. For a `2x` image that is half of its pixels.
 const ownWidths = new WeakMap<Element, number>();
 
 /**
  * Leaves the copy of an image with one file: the one the browser chose on the page. In a picture it would
- * choose again, for a screen as big as the element, and it can't load any file there.
+ * choose again, for a screen as big as the element, and it can't load any file there. With nothing on screen
+ * yet it gets no file, so there is nothing to wait for.
  */
 export const keepChoice = (node: HTMLImageElement | HTMLSourceElement, copy: HTMLImageElement | HTMLSourceElement) => {
   copy.removeAttribute('srcset');
@@ -101,9 +120,12 @@ export const keepChoice = (node: HTMLImageElement | HTMLSourceElement, copy: HTM
   const image = copy as HTMLImageElement;
   // The page's own handlers are copied too, but are not meant for this.
   image.onload = image.onerror = null;
+  if (complete) image.src = currentSrc;
+  else if (!isLoading(node)) image.src = src;
+  // Chrome doesn't tell yet what it chose.
+  else image.src = showsOldImage(node) ? currentSrc || src : '';
+  // Not before that, or the copy of a lazy image would start loading.
   image.loading = 'eager';
-  // Still loading, or lazy: it could take long to read what was chosen, and Chrome doesn't tell yet.
-  image.src = complete ? currentSrc : src;
   // Everything else about its size is in the styles.
   if (complete && /none|scale-down/.test(getComputedStyle(node).objectFit)) ownWidths.set(image, naturalWidth);
 };

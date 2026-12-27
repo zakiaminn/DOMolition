@@ -1,6 +1,6 @@
 import { toSvg } from 'html-to-image';
 import { isEffect, type Effect, type ShatterEngineInstance, type ShatterOptions } from './engines/shared';
-import { BLANK_IMAGE, decodeAtOnce, hasChoice, imagesLoaded, keepChoice, loadImage, putFirst, readImages, toBitmap } from './images';
+import { BLANK_IMAGE, decodeAtOnce, hasChoice, imagesLoaded, isLoading, keepChoice, loadImage, putFirst, readImages, toBitmap } from './images';
 import { marginsIn, setMargins } from './margins';
 
 /** Every option but the effect, which is a name in some entries and an imported effect in others. */
@@ -800,7 +800,7 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
         marginsIn(node).forEach(([box, found]) => onCopy(box, caught, (copy) => void margins.push([copy as HTMLElement, found])));
         keepScroll(node, caught, skipped);
         keepSvgs(node, caught);
-        if (hasChoice(node)) onCopy(node, caught, (copy) => keepChoice(node, copy));
+        if (hasChoice(node) || isLoading(node)) onCopy(node, caught, (copy) => keepChoice(node, copy));
         return !skipped.has(node);
       };
       beforeCopy(element);
