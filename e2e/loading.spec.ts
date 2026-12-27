@@ -43,8 +43,12 @@ const slow = (color: Color, name: string | number = '') => `/slow/${color}/${nam
 /** Changes how fast the time limit for reading runs. At 0 it never ends. */
 const setLimitSpeed = (page: Page, speed: number) =>
   page.evaluate((speed) => {
-    const next = window.setInterval;
-    window.setInterval = ((run: () => void, time: number) => (speed ? next(run, time / speed) : 0)) as typeof next;
+    const next = window.setTimeout;
+    window.setTimeout = ((run: () => void, time: number) => {
+      // It is counted in steps of 100 ms.
+      if (time !== 100) return next(run, time);
+      return speed ? next(run, time / speed) : 0;
+    }) as typeof next;
   }, speed);
 
 /** Not with `render`, which waits for the images. */
