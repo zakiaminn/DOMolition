@@ -1,6 +1,6 @@
 import { toSvg } from 'html-to-image';
 import { isEffect, type Effect, type ShatterEngineInstance, type ShatterOptions } from './engines/shared';
-import { BLANK_IMAGE, decodeAtOnce, hasChoice, imagesLoaded, keepChoice, loadImage, putFirst, readImages } from './images';
+import { BLANK_IMAGE, decodeAtOnce, hasChoice, imagesLoaded, keepChoice, loadImage, putFirst, readImages, toBitmap } from './images';
 
 /** Every option but the effect, which is a name in some entries and an imported effect in others. */
 export interface CommonConfig {
@@ -548,12 +548,16 @@ const draw = async (svg: string, width: number, height: number) => {
   const image = await loadImage(svg);
   await imagesLoaded(svg);
   await image.decode();
-  await new Promise(requestAnimationFrame);
+  const nextFrame = new Promise(requestAnimationFrame);
   const fit = Math.min(1, MAX_CANVAS_SIDE / Math.max(width, height));
   const canvas = document.createElement('canvas');
   canvas.width = width * fit;
   canvas.height = height * fit;
-  canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const bitmap = await toBitmap(image, canvas.width, canvas.height);
+  await nextFrame;
+  // Moved into the canvas, not copied: for a whole page that would take a lot of memory.
+  if (bitmap) canvas.getContext('bitmaprenderer')!.transferFromImageBitmap(bitmap);
+  else canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height);
   return canvas;
 };
 
