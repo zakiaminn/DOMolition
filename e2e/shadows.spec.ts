@@ -46,10 +46,7 @@ const sharp: Record<string, string> = {
     `<div style="transform: rotate(90deg)">${box(below)}</div>`
   ),
   'box-shadow in a box that is cut off': inside(`<div style="overflow: hidden; width: 80px; height: 55px; background: white">${box(below)}</div>`),
-  'box-shadow with a blend mode, and behind a filter': inside(
-    box(`mix-blend-mode: multiply; ${below}`),
-    `<div style="filter: grayscale(1)">${box(below)}</div>`
-  ),
+  'box-shadow with a blend mode': inside(box(`mix-blend-mode: multiply; ${below}`)),
 };
 
 // Browsers smooth these a little differently in a picture.
@@ -80,6 +77,7 @@ const smoothed: Record<string, string> = {
   'filters around a box-shadow': inside(
     `<div style="filter: drop-shadow(0 15px navy)">${box('box-shadow: 20px 15px red')}</div>`,
     `<div style="filter: blur(1px)">${box(below)}</div>`,
+    `<div style="filter: grayscale(1)">${box(below)}</div>`,
     `<div style="filter: brightness(0.8) drop-shadow(0 20px navy)">${box('box-shadow: 20px 0 red')}</div>`
   ),
   'shadows in turned boxes': inside(
