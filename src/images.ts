@@ -119,8 +119,9 @@ const isWebKit = () => !!window.CSS?.supports?.('background-image', 'filter(url(
  * Waits until the images in a loaded picture are loaded too. In Safari 18 they can still be on their way then.
  * It reads `data:` addresses one by one, so when a new one is there, those before it are as well.
  */
-export const imagesLoaded = async () => {
-  if (isWebKit()) await loadImage(`${BLANK_IMAGE}#${Math.random()}`);
+export const imagesLoaded = async (picture: string) => {
+  // It is a `data:` address itself, and so is every image in it, encoded or not.
+  if (isWebKit() && /data(:|%3A)/i.test(picture.slice(5))) await loadImage(`${BLANK_IMAGE}#${Math.random()}`);
 };
 
 /**
