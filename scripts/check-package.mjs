@@ -60,7 +60,7 @@ try {
   const physics = ['matter-js', ...voronoi];
   for (const [effect, unused, limit] of [
     ['melt', physics, 15],
-    ['disintegrate', physics, 15],
+    ['disintegrate', physics, 16],
     ['grid', voronoi, 45],
     ['implode', voronoi, 45],
     ['collapse', voronoi, 45],

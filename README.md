@@ -273,6 +273,8 @@ If the element is inside an open modal `<dialog>`, popover or fullscreen element
 
 Images the browser won't let the page read (from another site without CORS headers) or that fail to load are left blank in the effect. Everything else plays as normal.
 
+A `<video>` or `<canvas>` that shows something from another site without CORS headers is left blank too, except for a video whose poster is on screen and can be read.
+
 An `<img>` that is still loading, such as a lazy one further down the page, is left blank too, so the effect doesn't wait for it. Backgrounds, masks, images in an SVG, video posters and fonts don't tell whether they have loaded: the effect waits for those for 3 seconds at most.
 
 SVG icons can come from a sheet elsewhere on the page (`<use href="#star">`). Icons from a separate file (`<use href="/icons.svg#star">`) are missing in the effect.

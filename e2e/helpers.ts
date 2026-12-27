@@ -16,6 +16,8 @@ export type Box = { x: number; y: number; width: number; height: number };
 
 export const css = (color: Color) => `rgb(${color.join(', ')})`;
 
+// Two seconds of 80x40. The first is dark on the left and light on the right, the second the other way round.
+const VIDEO = readFileSync(path.join(__dirname, 'video.webm'));
 const BUNDLE = path.join(__dirname, '../dist/domolition.global.js');
 
 // The page starts empty. Tests put their own element in it with `render`.
@@ -32,7 +34,7 @@ export const IMAGE_COLOR: Color = [0, 160, 0];
 /** The address of the test image in another colour. Only the part after `?` differs. */
 export const imageIn = (color: Color) => `/image.svg?color=${color}`;
 
-// Serves the test page, the bundle and one image. It never sends CORS headers,
+// Serves the test page, the bundle, one image and one video. It sends no CORS headers without `?cors`,
 // so the same image served from the second port can be shown but not read.
 const serve: RequestListener = (request, response) => {
   const send = (type: string, body: string) => response.writeHead(200, { 'content-type': type }).end(body);
@@ -44,6 +46,20 @@ const serve: RequestListener = (request, response) => {
       return send('text/javascript', readFileSync(BUNDLE, 'utf8'));
     case '/image.svg':
       return send('image/svg+xml', svg(searchParams.get('color') ?? String(IMAGE_COLOR)));
+    case '/video.webm': {
+      // Safari only plays a video that it can ask for in parts.
+      const [, start, end = ''] = request.headers.range?.match(/(\d+)-(\d*)/) ?? [];
+      const part = VIDEO.subarray(Number(start ?? 0), end ? Number(end) + 1 : undefined);
+      return response
+        .writeHead(start ? 206 : 200, {
+          'content-type': 'video/webm',
+          'accept-ranges': 'bytes',
+          'content-length': part.length,
+          ...(start && { 'content-range': `bytes ${start}-${Number(start) + part.length - 1}/${VIDEO.length}` }),
+          ...(searchParams.has('cors') && { 'access-control-allow-origin': '*' }),
+        })
+        .end(part);
+    }
     default:
       return response.writeHead(404).end();
   }
@@ -122,6 +138,16 @@ export const shatter = async (element: Locator, config: Omit<DOMolition.ShatterC
         const box = { x: left / scale, y: top / scale, width: (right - left) / scale, height: (bottom - top) / scale };
         return { box, filled: count / ((right - left) * (bottom - top)) };
       }, color),
+    /** The colours at these places in the first frame, in page pixels. */
+    colorsAt: (places: Array<[x: number, y: number]>) =>
+      run.evaluate(async ({ firstFrame }, places) => {
+        const { data, width } = await firstFrame;
+        const scale = width / window.innerWidth;
+        return places.map(([x, y]) => {
+          const start = (Math.floor(y * scale) * width + Math.floor(x * scale)) * 4;
+          return [...data.slice(start, start + 3)] as Color;
+        });
+      }, places),
     /** How much of a box has anything painted in it in the first frame (0 to 1). */
     filled: (box: Box) =>
       run.evaluate(async ({ firstFrame }, { x, y, width, height }) => {
@@ -163,6 +189,14 @@ export const freezeWithoutCracks = (page: Page) =>
     window.setTimeout = ((...timer: Parameters<typeof next>) =>
       document.querySelector('canvas[data-domolition]') ? 0 : next(...timer)) as typeof next;
     CanvasRenderingContext2D.prototype.stroke = () => {};
+  });
+
+/** Makes html-to-image fail when it has made the copy. */
+export const failCapture = (page: Page) =>
+  page.evaluate(() => {
+    XMLSerializer.prototype.serializeToString = () => {
+      throw new Error('No picture');
+    };
   });
 
 /** How many pixels differ between two screenshots, by more than rounding or by more than `tolerance` (of 255). */

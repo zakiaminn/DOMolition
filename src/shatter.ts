@@ -1,10 +1,11 @@
 import { toSvg } from 'html-to-image';
 import { isEffect, type Effect, type ShatterEngineInstance, type ShatterOptions } from './engines/shared';
 import {
-  BLANK_IMAGE, createImages, decodeAtOnce, hasChoice, imagesLoaded, keepChoice, loadImage, putFirst,
-  readImages, startLimit, toBitmap,
+  BLANK_IMAGE, createImages, hasChoice, imagesLoaded, keepChoice, loadImage, putFirst, readImages, startLimit,
+  toBitmap,
 } from './images';
 import { marginsIn, setMargins } from './margins';
+import { copiedFrom, isMedia, mediaIn, setStyles, toImage } from './media';
 
 /** Every option but the effect, which is a name in some entries and an imported effect in others. */
 export interface CommonConfig {
@@ -212,7 +213,7 @@ const measure = (element: Target) => {
  *
  * It copies most elements with their own `cloneNode()`, then adds the styles and children.
  * This steps in for that one call, which follows before the page gets a turn. For the
- * others, such as a canvas, it never comes. So `caught` lists what to undo afterwards.
+ * others, such as an iframe, it never comes. So `caught` lists what to undo afterwards.
  * `change` can also return another element, to use instead of the copy.
  */
 const onCopy = <T extends Element>(node: T, caught: Element[], change: (copy: T) => Element | void) => {
@@ -225,19 +226,6 @@ const onCopy = <T extends Element>(node: T, caught: Element[], change: (copy: T)
     return change(copy) ?? copy;
   };
 };
-
-/**
- * Gives a video another poster until the first time it is asked for, which is when html-to-image copies it.
- * It would read the poster by itself, and wait for it.
- */
-const changePoster = (video: HTMLVideoElement, poster: string) =>
-  Object.defineProperty(video, 'poster', {
-    configurable: true,
-    get: () => {
-      Reflect.deleteProperty(video, 'poster');
-      return poster;
-    },
-  });
 
 /**
  * Makes the copy of a text field start where its text is scrolled to. Nothing can go in there,
@@ -817,25 +805,30 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
       const margins: Array<[copy: HTMLElement, margins: number[]]> = [];
       const limit = new AbortController();
       const images = createImages(limit.signal);
-      let placeholder = BLANK_IMAGE;
+      // The copy that each video and canvas goes in.
+      const places = new Map<Node, Element>();
       const beforeCopy = (node: Node) => {
+        if (isMedia(node)) {
+          // Everything before it is in there already.
+          places.get(node)?.append(toImage(node, images));
+          return false;
+        }
+        const inside = mediaIn(node as Element);
+        if (inside.length) onCopy(copiedFrom(node as Element), caught, (copy) => inside.forEach((one) => places.set(one, copy)));
         marginsIn(node).forEach(([box, found]) => onCopy(box, caught, (copy) => void margins.push([copy as HTMLElement, found])));
         keepScroll(node, caught, skipped);
         keepSvgs(node, caught);
         if (hasChoice(node)) onCopy(node, caught, (copy) => keepChoice(node, copy));
-        const { localName, currentSrc, poster } = node as HTMLVideoElement;
-        if (localName === 'video' && !currentSrc && poster) {
-          // The mark is also the placeholder: a page's security policy can forbid to read `data:` addresses.
-          changePoster(node as HTMLVideoElement, (placeholder = images.markFor(poster)));
-        }
         return !skipped.has(node);
       };
-      beforeCopy(element);
-      // Last, so it gets the copy that is really used. The one of an iframe is made of the <body> in it.
-      let copy: Element | undefined;
-      const { localName, contentDocument } = element as Element as HTMLIFrameElement;
-      onCopy((localName === 'iframe' && contentDocument?.body) || element, caught, (made) => void (copy = made));
-      const svg = await toSvg(element as HTMLElement, {
+      // When the element itself is a video or a canvas, its image is what gets copied.
+      const media = isMedia(element) && element;
+      const source = media ? toImage(media, images) : element;
+      if (!media) beforeCopy(element);
+      // Last, so it gets the copy that is really used.
+      let copy!: HTMLElement;
+      onCopy(copiedFrom(source), caught, (made) => void (copy = made as HTMLElement));
+      const svg = await toSvg(source as HTMLElement, {
         // Called for everything inside the element, right before it is copied.
         filter: beforeCopy,
         width: picture.copyWidth,
@@ -845,13 +838,10 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
         // read the images in it. So that is when we do that.
         get fontEmbedCSS() {
           margins.splice(0).forEach(([copy, found]) => setMargins(copy, found));
-          if (losesCorners()) {
-            if (copy) keepCorners(copy);
-            // A canvas or a video, copied in another way (see `onCopy`). Without their shape, the corners are round.
-            else Object.assign(picture.style, { cornerShape: '' });
-          }
-          if (copy) readImages(copy, images);
-          placeholder = BLANK_IMAGE;
+          // An image that isn't on the page has no styles, so its copy has none either.
+          if (media) setStyles(copy, media);
+          if (losesCorners()) keepCorners(copy);
+          readImages(copy, images);
           startLimit(limit);
           return undefined;
         },
@@ -861,10 +851,10 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
         get imagePlaceholder() {
           // It would remember what came too late as blank. Then it just leaves out that font.
           if (limit.signal.aborted) throw limit.signal;
-          return placeholder;
+          return BLANK_IMAGE;
         },
       }).finally(() => caught.forEach((node) => Reflect.deleteProperty(node, 'cloneNode')));
-      const withImages = await images.putIn(copy ? svg : decodeAtOnce(svg));
+      const withImages = await images.putIn(svg);
       const sourceCanvas = await draw(holdInPlace(withImages), picture.width * dpr, picture.height * dpr);
       if (isReset) return;
 

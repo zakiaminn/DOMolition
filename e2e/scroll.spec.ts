@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { css, expect, expectSameLook, shatter, test, type Color } from './helpers';
+import { css, expect, expectSameLook, failCapture, shatter, test, type Color } from './helpers';
 
 // Twenty rows of two blocks, every one in its own colour, so any shift shows.
 const ROWS = Array.from({ length: 20 }, (_, row) => {
@@ -100,22 +100,16 @@ test('the page is not touched while the picture of a scrolled list is taken', as
 });
 
 for (const outcome of ['worked', 'failed'] as const) {
-  test(`no element keeps our cloneNode() after a capture that ${outcome}`, async ({ render, page, otherSite }) => {
-    // html-to-image copies these two without calling their cloneNode().
+  test(`no element keeps our cloneNode() after a capture that ${outcome}`, async ({ render, page }) => {
+    // html-to-image never calls the cloneNode() of these two.
     const target = await render(`
       <div id="target" class="list" style="${LIST}">
         <iframe style="overflow: auto; width: 50px; height: 50px"></iframe>
         <canvas style="overflow: auto" width="50" height="50"></canvas>
-        <img src="${otherSite}/image.svg" width="40" height="40">
         ${ROWS}
       </div>`);
     await scroll(page, '.list', 0, 75);
-    if (outcome === 'failed') {
-      // With an image from another site drawn on it, a canvas can't be read.
-      await page.locator('canvas').evaluate((canvas) =>
-        (canvas as HTMLCanvasElement).getContext('2d')!.drawImage(document.querySelector('img')!, 0, 0)
-      );
-    }
+    if (outcome === 'failed') await failCapture(page);
 
     const run = await shatter(target);
     if (outcome === 'failed') await expect(run.finished()).rejects.toThrow();

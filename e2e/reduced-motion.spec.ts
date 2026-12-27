@@ -5,7 +5,8 @@ const CARD = '<div id="target" style="width: 200px; height: 120px; background: t
 test.beforeEach(({ page }) => page.emulateMedia({ reducedMotion: 'reduce' }));
 
 test('reduced motion fades the element out instead of playing the effect', async ({ render, page }) => {
-  const target = await render(CARD);
+  // With a video that would need a picture otherwise.
+  const target = await render(CARD.replace('></div>', '><video></video></div>'));
   const run = await shatter(target);
   await run.finished();
 
