@@ -807,6 +807,9 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
       const dpr = window.devicePixelRatio || 1;
       const picture = measure(element);
       if (picture.isEmpty) return finishWithoutEffect();
+      // After reset() and another effect right away, two copies at once would get in each other's way.
+      await undefined;
+      if (isReset) return;
       const caught: Element[] = [];
       const skipped = new Set<Node>();
       const keepSvgs = keepParts(element);

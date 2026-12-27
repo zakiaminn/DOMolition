@@ -202,6 +202,19 @@ test('reset() while it waits, another effect meanwhile, and two elements with th
   expect(read).toHaveLength(1);
 });
 
+test("an effect right after reset() doesn't wait for images that are still loading either", async ({ render, page }) => {
+  await holdBack(page);
+  const target = await render(TARGET);
+  await setLimitSpeed(page, 0);
+  await fill(target, `<img src="${slow(RED)}" ${sized}>`);
+  // In one go, so both start on the same element at the same time.
+  await target.evaluate((node: HTMLElement) => {
+    window.DOMolition.shatter(node, { effect: 'glass' }).reset();
+    window.DOMolition.shatter(node, { effect: 'glass' });
+  });
+  await expect(page.locator('canvas[data-domolition]')).toHaveCount(1);
+});
+
 test('images that are on screen are in the picture, however they came there', async ({ render, page }) => {
   // The page can't keep these, so reading them again takes a while.
   await page.route('**/no-store/**', async (route) => {
