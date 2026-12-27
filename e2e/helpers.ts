@@ -228,7 +228,7 @@ export const differentPixels = (page: Page, before: Buffer, after: Buffer, toler
 
 /**
  * Plays the effect and checks that the page looks the same as before. That means the picture is
- * exactly over the hidden element, with nothing on top of it. With several elements, all of them are destroyed.
+ * exactly over the hidden element, with nothing on top of it.
  *
  * `isSmoothed` is for letters, and for edges that don't go straight across or down. Not every browser smooths
  * these the same in a picture, so there only big differences count, and a few of them are fine.
@@ -236,11 +236,9 @@ export const differentPixels = (page: Page, before: Buffer, after: Buffer, toler
 export const expectSameLook = async (page: Page, target: Locator, { isSmoothed = false } = {}) => {
   await freezeWithoutCracks(page);
   const before = await page.screenshot();
-  for (const element of await target.all()) {
-    const run = await shatter(element);
-    await run.canvas();
-    await expect(element).toHaveCSS('opacity', '0');
-  }
+  const run = await shatter(target);
+  await run.canvas();
+  await expect(target).toHaveCSS('opacity', '0');
   const different = await differentPixels(page, before, await page.screenshot(), isSmoothed ? 128 : 8);
   expect(different).toBeLessThanOrEqual(isSmoothed ? 500 : 0);
 };

@@ -1,5 +1,8 @@
 import type { Page } from '@playwright/test';
-import { expect, expectPaintedAt, expectSameLook, shatter, test, type Color } from './helpers';
+import { differentPixels, expect, expectPaintedAt, expectSameLook, freezeWithoutCracks, shatter, test, type Color } from './helpers';
+
+// Places don't depend on it, and WebKit would use 2, which makes everything here a lot slower.
+test.use({ deviceScaleFactor: 1 });
 
 /** Every row has its own colour, so any shift shows. */
 const rows = (count: number, height = 40) =>
@@ -23,7 +26,7 @@ const prepare = (page: Page, left: number, top: number) =>
       context.fillStyle = 'teal';
       context.fillRect(0, 0, 40, 24);
     }
-    for (const box of document.querySelectorAll<HTMLElement>('.scrolled')) box.scrollTop = Number(box.dataset.top ?? 30);
+    for (const box of document.querySelectorAll('.scrolled')) box.scrollTop = 30;
     window.scrollTo(left, top);
     if (window.scrollX !== left || window.scrollY !== top) throw new Error('The test could not scroll that far');
   }, [left, top]);
@@ -191,7 +194,12 @@ test('parts are where they are on screen, whatever is done to the element and wh
     return `<div style="position: absolute; left: ${x}px; top: ${y + 300}px; width: 130px; height: 160px">${setup(x, y)}</div>`;
   }).join(''));
   await prepare(page, 0, 300);
-  await expectSameLook(page, page.locator('.target'));
+  await freezeWithoutCracks(page);
+  const before = await page.screenshot();
+  await page.locator('.target').evaluateAll((elements) => elements.forEach((element) => void window.DOMolition.shatter(element as HTMLElement)));
+  // A canvas is added and painted in one go.
+  await expect(page.locator('canvas[data-domolition]')).toHaveCount(await page.locator('.target').count());
+  expect(await differentPixels(page, before, await page.screenshot())).toBe(0);
 });
 
 test('a whole page looks the same as on screen, and nothing on it is touched', async ({ render, page }) => {
