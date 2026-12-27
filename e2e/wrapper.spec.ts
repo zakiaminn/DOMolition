@@ -157,6 +157,20 @@ test("an image that is still loading doesn't hold up the effect", async ({ page 
   await expect(canvas(page)).toHaveCount(1);
 });
 
+test("a canvas that can't be read doesn't stop the effect", async ({ page, otherSite }) => {
+  await renderApp(page, { effect: 'collapse', clearRubbleAfter: 50 });
+  await page.locator('#target').evaluate(async (element, src) => {
+    element.innerHTML = '<canvas></canvas><video></video>';
+    const image = new Image();
+    image.src = src;
+    await new Promise((resolve) => (image.onload = resolve));
+    element.querySelector('canvas')!.getContext('2d')!.drawImage(image, 0, 0);
+  }, `${otherSite}/image.svg`);
+  await trigger(page);
+  await expect(canvas(page)).toHaveCount(1);
+  expect(await calls(page)).not.toContain('onError');
+});
+
 test('onGone is not called after a reset, and is again after the next trigger', async ({ page }) => {
   await renderApp(page, { effect: 'collapse', clearRubbleAfter: 50 });
   await trigger(page);
