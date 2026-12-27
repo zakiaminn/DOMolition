@@ -108,6 +108,39 @@ export const keepChoice = (node: HTMLImageElement | HTMLSourceElement, copy: HTM
   if (complete && /none|scale-down/.test(getComputedStyle(node).objectFit)) ownWidths.set(image, naturalWidth);
 };
 
+/** Puts HTML in a finished picture, above the copy. */
+export const putFirst = (picture: string, html: string) =>
+  picture.replace(/foreignObject.*?%3E/, (start) => start + encodeURIComponent(html));
+
+/** True in WebKit, so in Safari: the only one that knows this function. */
+const isWebKit = () => !!window.CSS?.supports?.('background-image', 'filter(url("a"), blur(1px))');
+
+/**
+ * Waits until the images in a loaded picture are loaded too. In Safari 18 they can still be on their way then.
+ * It reads `data:` addresses one by one, so when a new one is there, those before it are as well.
+ */
+export const imagesLoaded = async (picture: string) => {
+  // It is a `data:` address itself, and so is every image in it, encoded or not.
+  if (isWebKit() && /data(:|%3A)/i.test(picture.slice(5))) await loadImage(`${BLANK_IMAGE}#${Math.random()}`);
+};
+
+/**
+ * For WebKit, which also leaves out a photo in a style the first time. Only an `<img>` can ask to decode at once,
+ * but that counts for the photos in its own styles too. So this is one with that style, which can't be seen.
+ * It is behind everything, so it is drawn first, and then the photo is ready for the rest of the picture.
+ */
+const decodeFirst = (style: string) => {
+  const escaped = style.replace(/["&<]/g, (letter) => `&#${letter.charCodeAt(0)};`);
+  const hidden = 'all:initial;position:absolute;left:0;top:0;z-index:-2147483648;width:1px;height:1px;opacity:.001';
+  return `<img xmlns="http://www.w3.org/1999/xhtml" decoding="sync" style="${hidden};${escaped}"/>`;
+};
+
+/** Makes every `<img>` in a finished picture decode at once, for the few elements that `readImages` doesn't get. */
+export const decodeAtOnce = (picture: string) =>
+  picture.replace(/%3Cimg%20.*?%3E/g, (tag) =>
+    tag.replace(/%20decoding%3D%22.*?%22/, '').replace('%20', '%20decoding%3D%22sync%22%20')
+  );
+
 /** An image as it goes in a `srcset`, with its width in pixels. */
 const withPixels = async (image: string | Promise<string>) => {
   const address = await image;
@@ -126,16 +159,24 @@ export const readImages = (copy: Element) => {
   const images: Array<string | Promise<string>> = [];
   const link = document.createElement('a');
   const mark = (image: string | Promise<string>) => MARK + (images.push(image) - 1);
+  const marks = new Map<string, string>();
   const markFor = (address: string) => {
     // In full: the same relative address can mean another file later on.
     link.href = address;
-    return mark(getImage(link.href));
+    const marked = marks.get(link.href) ?? mark(getImage(link.href));
+    marks.set(link.href, marked);
+    return marked;
   };
+  const needsDecoding = isWebKit();
+  // Every style with images in it, once.
+  const styles = new Set<string>();
 
   for (const node of [copy, ...copy.querySelectorAll('*')] as Array<HTMLElement | SVGElement>) {
     // Not with `instanceof`: that is false for what comes out of an iframe.
     if (node.localName === 'img') {
       const image = node as HTMLImageElement;
+      // At once. Otherwise WebKit only starts decoding a photo when it draws it, and leaves it out that first time.
+      image.decoding = 'sync';
       const width = ownWidths.get(image);
       if (width) {
         // Browsers get its scale from these two, and then don't look at `src`.
@@ -162,11 +203,13 @@ export const readImages = (copy: Element) => {
         isData(address) || address.startsWith('#') ? url : `url("${markFor(address)}")`
       );
       node.style.setProperty(name, marked, node.style.getPropertyPriority(name));
+      // Both names of a mask are the same in WebKit.
+      if (needsDecoding && marked.includes('url("data:')) styles.add(`${name.replace(/^mask/, '-webkit-mask')}:${marked}`);
     }
   }
 
   return async (picture: string) => {
     const read = await Promise.all(images);
-    return picture.replace(MARKS, (_, index) => read[index]);
+    return putFirst(picture, [...styles].map(decodeFirst).join('')).replace(MARKS, (_, index) => read[index]);
   };
 };

@@ -1,6 +1,6 @@
 import { toSvg } from 'html-to-image';
 import { isEffect, type Effect, type ShatterEngineInstance, type ShatterOptions } from './engines/shared';
-import { BLANK_IMAGE, hasChoice, keepChoice, loadImage, readImages } from './images';
+import { BLANK_IMAGE, decodeAtOnce, hasChoice, imagesLoaded, keepChoice, loadImage, putFirst, readImages } from './images';
 
 /** Every option but the effect, which is a name in some entries and an imported effect in others. */
 export interface CommonConfig {
@@ -537,10 +537,8 @@ const keepCorners = (copy: Element) => {
  * On the page that is room around it, but in the picture it would push the copy down. Margins that touch
  * count as one: the biggest plus the most negative. With those of this block that is always 0.
  */
-const holdInPlace = (svg: string) => {
-  const block = '<div xmlns="http://www.w3.org/1999/xhtml" style="all:initial;display:block;margin:1e6px 0 -1e6px"></div>';
-  return svg.replace(/foreignObject.*?%3E/, (start) => start + encodeURIComponent(block));
-};
+const holdInPlace = (svg: string) =>
+  putFirst(svg, '<div xmlns="http://www.w3.org/1999/xhtml" style="all:initial;display:block;margin:1e6px 0 -1e6px"></div>');
 
 /** The longest side a canvas can have in every browser, in device pixels. */
 const MAX_CANVAS_SIDE = 16384;
@@ -548,6 +546,7 @@ const MAX_CANVAS_SIDE = 16384;
 /** Draws the picture on a canvas of this size, or smaller if browsers can't make one that big. */
 const draw = async (svg: string, width: number, height: number) => {
   const image = await loadImage(svg);
+  await imagesLoaded(svg);
   await image.decode();
   await new Promise(requestAnimationFrame);
   const fit = Math.min(1, MAX_CANVAS_SIDE / Math.max(width, height));
@@ -827,7 +826,8 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
           if (event instanceof Event && event.target instanceof HTMLImageElement) event.target.src = BLANK_IMAGE;
         },
       }).finally(() => caught.forEach((node) => Reflect.deleteProperty(node, 'cloneNode')));
-      const sourceCanvas = await draw(holdInPlace(addImages ? await addImages(svg) : svg), picture.width * dpr, picture.height * dpr);
+      const withImages = addImages ? await addImages(svg) : decodeAtOnce(svg);
+      const sourceCanvas = await draw(holdInPlace(withImages), picture.width * dpr, picture.height * dpr);
       if (isReset) return;
 
       // 2. The swap: hide the real element but keep it in the layout.
