@@ -112,7 +112,7 @@ While the UI is destroyed, changes to `opacity`, `pointerEvents` and `transition
 
 ### Only the effects you use
 
-The imports above bring all seven effects, about 48 kB gzipped with their dependencies. To make that less, import the effects themselves and pass them without quotes:
+The imports above bring all seven effects, about 55 kB gzipped with their dependencies. To make that less, import the effects themselves and pass them without quotes:
 
 ```js
 import { shatter, melt } from 'domolition/effects';
@@ -128,7 +128,7 @@ import { RageQuitWrapper, melt } from 'domolition/effects/react';
 </RageQuitWrapper>
 ```
 
-Your bundler then leaves out the rest. On its own, `melt` or `disintegrate` comes to about 11 kB, `grid`, `implode`, `collapse` or `slice` to about 37 kB, and `glass` to about 44 kB. `effect` is required here, and everything else works the same. With `require()` you still get all seven.
+Your bundler then leaves out the rest. On its own, `melt` or `disintegrate` comes to about 16 kB, `grid`, `implode`, `collapse` or `slice` to about 44 kB, and `glass` to about 51 kB. `effect` is required here, and everything else works the same. With `require()` you still get all seven.
 
 ## Physics Engines (Effects)
 
