@@ -861,6 +861,7 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
         for (const node of caught) ['cloneNode', 'poster'].forEach((name) => Reflect.deleteProperty(node, name));
       });
       const withImages = await images.putIn(copy ? svg : decodeAtOnce(svg), limit.signal);
+      // Nothing left to read, so this only stops the clock.
       limit.abort();
       const sourceCanvas = await draw(holdInPlace(withImages), picture.width * dpr, picture.height * dpr);
       if (isReset) return;

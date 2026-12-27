@@ -141,6 +141,7 @@ export const keepChoice = (node: HTMLImageElement | HTMLSourceElement, copy: HTM
   // The page's own handlers are copied too, but are not meant for this.
   image.onload = image.onerror = null;
   if (complete) image.src = currentSrc;
+  // In a `data:` address, so nothing to wait for.
   else if (!isLoading(node)) image.src = src;
   // Chrome doesn't tell yet what it chose.
   else image.src = showsOldImage(node) ? currentSrc || src : '';
