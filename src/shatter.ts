@@ -6,7 +6,7 @@ import {
 } from './images';
 import { marginsIn, setMargins } from './margins';
 import { copiedFrom, isMedia, mediaIn, setStyles, toImage } from './media';
-import { isTurned, layoutSize, parentOf, transformOnScreen, type Target } from './places';
+import { isTurned, layoutSize, parentOf, placeOf, transformOnScreen, type Target } from './places';
 
 export type { Target };
 
@@ -759,14 +759,19 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
       const keepSvgs = keepParts(element);
       // For when the copy is finished: html-to-image writes the styles last.
       const margins: Array<[copy: HTMLElement, margins: number[]]> = [];
+      const moved: Array<[copy: HTMLElement, place: Partial<CSSStyleDeclaration>]> = [];
       const limit = new AbortController();
       const images = createImages(limit.signal);
       // The copy that each video and canvas goes in.
       const places = new Map<Node, Element>();
       const beforeCopy = (node: Node) => {
+        const place = placeOf(node, element, picture);
+        const keepPlace = (copy: Element) => void (place && moved.push([copy as HTMLElement, place]));
         if (isMedia(node)) {
+          const image = toImage(node, images);
+          keepPlace(image);
           // Everything before it is in there already.
-          places.get(node)?.append(toImage(node, images));
+          places.get(node)?.append(image);
           return false;
         }
         const inside = mediaIn(node as Element);
@@ -775,13 +780,15 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
         keepScroll(node, caught, skipped);
         keepSvgs(node, caught);
         if (hasChoice(node)) onCopy(node, caught, (copy) => keepChoice(node, copy));
+        // Last, so it gets the copy that is really used.
+        if (place) onCopy(copiedFrom(node as Element), caught, keepPlace);
         return !skipped.has(node);
       };
       // When the element itself is a video or a canvas, its image is what gets copied.
       const media = isMedia(element) && element;
       const source = media ? toImage(media, images) : element;
       if (!media) beforeCopy(element);
-      // Last, so it gets the copy that is really used.
+      // Last as well.
       let copy!: HTMLElement;
       onCopy(copiedFrom(source), caught, (made) => void (copy = made as HTMLElement));
       const svg = await toSvg(source as HTMLElement, {
@@ -794,6 +801,7 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
         // read the images in it. So that is when we do that.
         get fontEmbedCSS() {
           margins.splice(0).forEach(([copy, found]) => setMargins(copy, found));
+          moved.forEach(([{ style }, place]) => Object.assign(style, place));
           // An image that isn't on the page has no styles, so its copy has none either.
           if (media) setStyles(copy, media);
           if (losesCorners()) keepCorners(copy);
