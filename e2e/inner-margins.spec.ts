@@ -71,7 +71,8 @@ const cases: Record<string, string> = {
     ...['min-height: 10px', 'min-height: 16px', 'max-height: 100px', 'height: 100%', 'opacity: 0.5', 'rotate: 90deg; width: 40px', 'position: relative; top: 14px',
       'position: relative; border-top: 5px solid red', 'zoom: 1.5'].map((style) => header(style) + next),
     `<table style="border-spacing: 0"><tr><td style="padding: 0">${header() + next}</td></tr></table>`,
-    box(header() + next + block('teal') + next, 'columns: 2; column-gap: 0; width: 80px'),
+    // The same in both columns, or Firefox can break them in another place in a picture.
+    box(header() + next + header() + next, 'columns: 2; column-gap: 0; width: 80px'),
     `<a>${header()}</a>${next}`,
     `<div style="display: contents">${header()}</div>${next}`,
     box(header() + next, 'transform: scale(0.5)'),
