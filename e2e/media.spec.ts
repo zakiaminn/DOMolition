@@ -302,29 +302,30 @@ test('finds videos and canvases in a shadow root, a slot and an iframe', async (
 
 test('leaves the videos on the page alone, also in the next effect', async ({ render, page, otherSite }) => {
   const asked: string[] = [];
-  const target = await render(`<div id="target">${video(`src="${otherSite}/video.webm" loop`)}${video('id="camera" poster="/image.svg"')}${canvas()}</div>`);
+  const target = await render(`<div id="target">
+    ${video(`src="${otherSite}/video.webm" loop`)}${video('poster="/image.svg"')}${video(`src="${otherSite}/video.webm?paused"`)}${canvas()}</div>`);
   await target.evaluate(async (target) => {
-    const [video, camera] = target.querySelectorAll('video');
+    const [video, camera, paused] = target.querySelectorAll('video');
     const source = document.createElement('canvas');
     const context = source.getContext('2d')!;
     setInterval(() => context.fillRect(0, 0, 40, 40), 40);
     camera.srcObject = source.captureStream();
     await Promise.all([video.play(), camera.play()]);
-    while (!video.currentTime) await new Promise((resolve) => setTimeout(resolve, 20));
+    while (!video.currentTime || paused.readyState < 4) await new Promise((resolve) => setTimeout(resolve, 20));
   });
   page.on('request', (request) => asked.push(request.url()));
   const result = await target.evaluate(async (target: HTMLElement) => {
-    const [video, camera] = target.querySelectorAll('video');
-    const parts = [target, video, camera, target.querySelector('canvas')!, HTMLVideoElement.prototype, HTMLCanvasElement.prototype];
+    const videos = [...target.querySelectorAll('video')];
+    const parts = [target, ...videos, target.querySelector('canvas')!, HTMLVideoElement.prototype, HTMLCanvasElement.prototype];
     const state = () => ({
       html: target.innerHTML,
       own: parts.map((part) => Object.getOwnPropertyNames(part).join()),
-      stream: camera.srcObject,
-      isPlaying: [!video.paused, !camera.paused],
+      stream: videos[1].srcObject,
+      isPlaying: videos.map(({ paused }) => !paused),
     });
     const events: string[] = [];
     for (const name of ['pause', 'play', 'seeking', 'emptied', 'loadstart', 'ratechange', 'volumechange']) {
-      for (const element of [video, camera]) element.addEventListener(name, () => events.push(name));
+      for (const video of videos) video.addEventListener(name, () => events.push(name));
     }
     const before = state();
     const same: boolean[] = [];
@@ -341,7 +342,8 @@ test('leaves the videos on the page alone, also in the next effect', async ({ re
     return { same, events: events.filter((name) => name !== 'seeking') };
   });
   expect(result).toEqual({ same: [true, true, true, true], events: [] });
-  expect(asked.filter((address) => address.includes('video'))).toEqual([]);
+  // One that loops can ask for its file again by itself.
+  expect(asked.filter((address) => address.includes('paused'))).toEqual([]);
 });
 
 test.describe('on a screen with twice the pixels', () => {
