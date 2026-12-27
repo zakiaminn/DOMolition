@@ -81,7 +81,7 @@ const near = (a: Color, b: Color) => a.every((value, channel) => Math.abs(value 
  */
 const mistakes = async (page: Page, run: Run, cases: Cases) => {
   const found: string[] = [];
-  const boxes = await page.locator('.case > *').evaluateAll((all) => all.map((one) => (one.getBoundingClientRect().toJSON())));
+  const boxes = await page.locator('.case > *').evaluateAll((all) => all.map((one) => one.getBoundingClientRect().toJSON()));
   for (const [index, [name, { shows, at = [[0.4, 0.5], [0.6, 0.5]] }]] of Object.entries(cases).entries()) {
     const { left, top, right, bottom, width, height } = boxes[index];
     const middle = { x: left + width / 2, y: top + height / 2 };
@@ -128,21 +128,24 @@ const unreadable = (otherSite: string): Cases => ({
   'an empty offscreen canvas': { html: canvas(), prepare: (canvas) => void canvas.transferControlToOffscreen?.(), shows: BLANK },
 });
 
-test('leaves a video or canvas that it can\'t read blank, in its own place and size', async ({ render, page, otherSite }) => {
+test("leaves a video or canvas that it can't read blank, in its own place and size", async ({ render, page, otherSite }) => {
   const cases = unreadable(otherSite);
   await add(page, render, cases, otherSite);
-  // Not on screen, so they only have to do no harm.
+  // Not on screen, so they only have to do no harm. Nothing should wait for a poster there either.
+  const read: string[] = [];
+  page.on('request', (request) => void (request.resourceType() === 'fetch' && read.push(request.url())));
   await page.locator('#target').evaluate((target, otherSite) => {
     const hidden = ['display: none', 'width: 0; height: 0; position: absolute'];
     target.insertAdjacentHTML('beforeend', hidden.map((style) => `
       <video muted preload="auto" src="/video.webm" style="${style}"></video>
-      <video muted preload="auto" src="${otherSite}/video.webm" poster="/image.svg" style="${style}"></video>
+      <video muted preload="auto" src="${otherSite}/video.webm" poster="/image.svg?hidden" style="${style}"></video>
       <canvas style="${style}"></canvas>`).join(''));
   }, otherSite);
   await page.waitForFunction(() => [...document.querySelectorAll('video')].slice(-4).every(({ readyState }) => readyState >= 2));
   await freezeWithoutCracks(page);
   const run = await shatter(page.locator('#target'), { shardCount: 4 });
   expect(await mistakes(page, run, cases)).toEqual([]);
+  expect(read.filter((address) => address.includes('hidden'))).toEqual([]);
 });
 
 const readable = (otherSite: string): Cases => ({
@@ -170,7 +173,7 @@ const readable = (otherSite: string): Cases => ({
       setInterval(draw, 40);
       video.srcObject = canvas.captureStream();
       await video.play();
-      // Also longer than it takes to get here from the first, empty frame.
+      // The first frame can still be empty.
       while (video.currentTime < 0.2) await new Promise((resolve) => setTimeout(resolve, 20));
     },
     shows: START,
@@ -235,8 +238,8 @@ const withPoster = (otherSite: string): Cases => ({
     },
     shows: START,
   },
-  // Its frame is the next best thing. The second one has the same poster and another frame.
-  'a poster that can\'t be read': { html: video(`src="/video.webm" poster="${otherSite}/image.svg"`), prepare: loaded, shows: START },
+  // Its frame is the next best thing. The second one has the same poster, but no frame.
+  "a poster that can't be read": { html: video(`src="/video.webm" poster="${otherSite}/image.svg"`), prepare: loaded, shows: START },
   'the same one without a frame': { html: video(`poster="${otherSite}/image.svg"`), shows: BLANK },
 });
 
@@ -259,7 +262,6 @@ test('the element itself can be a video or a canvas', async ({ render, page, oth
   for (const name of ['a video from another site', 'a canvas with an image from another site', 'a video in a square', 'a canvas', 'from another site, not started']) {
     const cases = { [name]: all[name] };
     await add(page, render, cases, otherSite);
-    // The page behind the picture, for the colour around it.
     const run = await shatter(page.locator('.case > *'), { shardCount: 4 });
     const wrong = await mistakes(page, run, cases);
     // Nothing around it is in the picture, which counts as black.
