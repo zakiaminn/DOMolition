@@ -143,6 +143,20 @@ test('unmounting before the picture is taken calls the effect off', async ({ pag
   expect(await calls(page)).toEqual([]);
 });
 
+test("an image that is still loading doesn't hold up the effect", async ({ page }) => {
+  // Never answered.
+  await page.route('**/never.svg', () => {});
+  await renderApp(page, { effect: 'collapse', clearRubbleAfter: 50 });
+  await page.locator('#target').evaluate((element) => {
+    // Without the time limit for reading, which is counted in steps of 100 ms.
+    const next = window.setTimeout;
+    window.setTimeout = ((run: () => void, time: number) => (time === 100 ? 0 : next(run, time))) as typeof next;
+    element.innerHTML = '<img src="/never.svg" width="40" height="40">';
+  });
+  await trigger(page);
+  await expect(canvas(page)).toHaveCount(1);
+});
+
 test('onGone is not called after a reset, and is again after the next trigger', async ({ page }) => {
   await renderApp(page, { effect: 'collapse', clearRubbleAfter: 50 });
   await trigger(page);

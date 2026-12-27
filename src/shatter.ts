@@ -1,6 +1,9 @@
 import { toSvg } from 'html-to-image';
 import { isEffect, type Effect, type ShatterEngineInstance, type ShatterOptions } from './engines/shared';
-import { BLANK_IMAGE, decodeAtOnce, hasChoice, imagesLoaded, keepChoice, loadImage, putFirst, readImages, toBitmap } from './images';
+import {
+  BLANK_IMAGE, createImages, decodeAtOnce, hasChoice, imagesLoaded, keepChoice, loadImage, putFirst,
+  readImages, startLimit, toBitmap,
+} from './images';
 import { marginsIn, setMargins } from './margins';
 
 /** Every option but the effect, which is a name in some entries and an imported effect in others. */
@@ -222,6 +225,19 @@ const onCopy = <T extends Element>(node: T, caught: Element[], change: (copy: T)
     return change(copy) ?? copy;
   };
 };
+
+/**
+ * Gives a video another poster until the first time it is asked for, which is when html-to-image copies it.
+ * It would read the poster by itself, and wait for it.
+ */
+const changePoster = (video: HTMLVideoElement, poster: string) =>
+  Object.defineProperty(video, 'poster', {
+    configurable: true,
+    get: () => {
+      Reflect.deleteProperty(video, 'poster');
+      return poster;
+    },
+  });
 
 /**
  * Makes the copy of a text field start where its text is scrolled to. Nothing can go in there,
@@ -791,23 +807,34 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
       const dpr = window.devicePixelRatio || 1;
       const picture = measure(element);
       if (picture.isEmpty) return finishWithoutEffect();
+      // After reset() and another effect right away, two copies at once would get in each other's way.
+      await undefined;
+      if (isReset) return;
       const caught: Element[] = [];
       const skipped = new Set<Node>();
       const keepSvgs = keepParts(element);
       // For when the copy is finished: html-to-image writes the styles last.
       const margins: Array<[copy: HTMLElement, margins: number[]]> = [];
+      const limit = new AbortController();
+      const images = createImages(limit.signal);
+      let placeholder = BLANK_IMAGE;
       const beforeCopy = (node: Node) => {
         marginsIn(node).forEach(([box, found]) => onCopy(box, caught, (copy) => void margins.push([copy as HTMLElement, found])));
         keepScroll(node, caught, skipped);
         keepSvgs(node, caught);
         if (hasChoice(node)) onCopy(node, caught, (copy) => keepChoice(node, copy));
+        const { localName, currentSrc, poster } = node as HTMLVideoElement;
+        if (localName === 'video' && !currentSrc && poster) {
+          // The mark is also the placeholder: a page's security policy can forbid to read `data:` addresses.
+          changePoster(node as HTMLVideoElement, (placeholder = images.markFor(poster)));
+        }
         return !skipped.has(node);
       };
       beforeCopy(element);
-      // Last, so it gets the copy that is really used.
+      // Last, so it gets the copy that is really used. The one of an iframe is made of the <body> in it.
       let copy: Element | undefined;
-      onCopy(element, caught, (made) => void (copy = made));
-      let addImages: ReturnType<typeof readImages> | undefined;
+      const { localName, contentDocument } = element as Element as HTMLIFrameElement;
+      onCopy((localName === 'iframe' && contentDocument?.body) || element, caught, (made) => void (copy = made));
       const svg = await toSvg(element as HTMLElement, {
         // Called for everything inside the element, right before it is copied.
         filter: beforeCopy,
@@ -820,22 +847,24 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
           margins.splice(0).forEach(([copy, found]) => setMargins(copy, found));
           if (losesCorners()) {
             if (copy) keepCorners(copy);
-            // A canvas, a video or an iframe, copied in another way (see `onCopy`). Without their shape, the corners are round.
+            // A canvas or a video, copied in another way (see `onCopy`). Without their shape, the corners are round.
             else Object.assign(picture.style, { cornerShape: '' });
           }
-          if (copy) addImages ??= readImages(copy);
+          if (copy) readImages(copy, images);
+          placeholder = BLANK_IMAGE;
+          startLimit(limit);
           return undefined;
         },
-        // It still reads fonts and video posters, and all images for the few elements it copies in another way
-        // (see `onCopy`). It remembers those by address, and would leave out the part after `?`.
+        // It still reads fonts. It remembers those by address, and would leave out the part after `?`.
         includeQueryParams: true,
-        // One image we can't read shouldn't call off the whole demolition: leave it blank.
-        imagePlaceholder: BLANK_IMAGE,
-        onImageErrorHandler: (event) => {
-          if (event instanceof Event && event.target instanceof HTMLImageElement) event.target.src = BLANK_IMAGE;
+        fetchRequestInit: { signal: limit.signal },
+        get imagePlaceholder() {
+          // It would remember what came too late as blank. Then it just leaves out that font.
+          if (limit.signal.aborted) throw limit.signal;
+          return placeholder;
         },
       }).finally(() => caught.forEach((node) => Reflect.deleteProperty(node, 'cloneNode')));
-      const withImages = addImages ? await addImages(svg) : decodeAtOnce(svg);
+      const withImages = await images.putIn(copy ? svg : decodeAtOnce(svg));
       const sourceCanvas = await draw(holdInPlace(withImages), picture.width * dpr, picture.height * dpr);
       if (isReset) return;
 
