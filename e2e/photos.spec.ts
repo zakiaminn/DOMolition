@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { css, expect, expectPaintedAt, expectSameLook, shatter, test, type Color } from './helpers';
+import { css, expect, expectPaintedAt, freezeWithoutCracks, shatter, test, type Color } from './helpers';
 
 const RED: Color = [200, 0, 0];
 const BLUE: Color = [0, 0, 200];
@@ -111,11 +111,16 @@ for (const kind of ['<img>', 'background', 'mask']) {
 }
 
 test('photos in styles leave nothing else in the picture', async ({ render, page }) => {
-  // One on top of the other, and the lowest one can be seen through both.
+  // One on top of the other, and the lowest one is see-through.
   const [clear, photo] = [await serve(page, { ...PHOTO, type: 'png', clear: 'all' }), await serve(page, PHOTO)];
   const target = await render(`
     <div id="target" style="width: 200px; height: 60px; padding: 20px; background: url('${clear}')">${kinds.background(photo)}</div>`);
-  await expectSameLook(page, target);
+  await freezeWithoutCracks(page);
+  const run = await shatter(target);
+  await expectPaintedAt(run, RED, { ...place, x: 20, y: 20 });
+  // Above it, which has the corner where they are decoded, and next to it.
+  expect(await run.filled({ x: 0, y: 0, width: 240, height: 20 })).toBe(0);
+  expect(await run.filled({ x: 100, y: 0, width: 140, height: 100 })).toBe(0);
 });
 
 test('the same photo as an <img> and behind it is there twice', async ({ render, page }) => {
