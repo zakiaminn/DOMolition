@@ -1,7 +1,7 @@
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { build } from 'esbuild'; // comes with tsup
-import { expect, test } from './helpers';
+import { differentPixels, expect, freezeWithoutCracks, test } from './helpers';
 import type { AppOptions } from './react-page';
 
 // Bundled from the source, as the script build in dist/ doesn't have the React wrapper.
@@ -169,6 +169,26 @@ test("a canvas that can't be read doesn't stop the effect", async ({ page, other
   await trigger(page);
   await expect(canvas(page)).toHaveCount(1);
   expect(await calls(page)).not.toContain('onError');
+});
+
+test('fixed, sticky and absolute parts are where they are on screen, also the second time', async ({ page }) => {
+  await renderApp(page, { effect: 'glass' });
+  await page.locator('#target').evaluate((element) => {
+    const part = (style: string) => `<div style="width: 50px; height: 20px; background: orange; ${style}"></div>`;
+    element.style.height = '2000px';
+    element.innerHTML = part('position: sticky; top: 10px') + part('position: fixed; top: 80px; left: 40px') + part('position: absolute; top: 500px; left: 90px');
+    window.scrollTo(0, 400);
+  });
+  await freezeWithoutCracks(page);
+  const before = await page.screenshot();
+  for (let time = 1; time <= 2; time++) {
+    await trigger(page);
+    await expect(canvas(page)).toHaveCount(1);
+    expect(await differentPixels(page, before, await page.screenshot())).toBe(0);
+    await page.evaluate(() => window.app.reset());
+    // The wrapper fades back in.
+    await expect(page.locator('div', { has: page.locator('> #target') })).toHaveCSS('opacity', '1');
+  }
 });
 
 test('onGone is not called after a reset, and is again after the next trigger', async ({ page }) => {
