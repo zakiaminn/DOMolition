@@ -191,6 +191,14 @@ export const freezeWithoutCracks = (page: Page) =>
     CanvasRenderingContext2D.prototype.stroke = () => {};
   });
 
+/** Makes html-to-image fail when it has made the copy. */
+export const failCapture = (page: Page) =>
+  page.evaluate(() => {
+    XMLSerializer.prototype.serializeToString = () => {
+      throw new Error('No picture');
+    };
+  });
+
 /** How many pixels differ between two screenshots, by more than rounding or by more than `tolerance` (of 255). */
 export const differentPixels = (page: Page, before: Buffer, after: Buffer, tolerance = 8) =>
   page.evaluate(

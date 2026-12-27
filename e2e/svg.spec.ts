@@ -1,4 +1,4 @@
-import { expect, expectSameLook, shatter, test, type Color } from './helpers';
+import { expect, expectSameLook, failCapture, shatter, test, type Color } from './helpers';
 
 // Straight edges on whole pixels, so the picture can be compared to the pixel.
 const card = (css: string, shapes: string) => `
@@ -125,7 +125,7 @@ test('text in an SVG looks the same with styles as with attributes', async ({ re
 });
 
 for (const outcome of ['worked', 'failed', 'was reset'] as const) {
-  test(`shapes in an SVG are not touched by a capture that ${outcome}`, async ({ render, page, otherSite }) => {
+  test(`shapes in an SVG are not touched by a capture that ${outcome}`, async ({ render, page }) => {
     const target = await render(`
       <style>
         @keyframes blink { to { opacity: 0 } }
@@ -134,15 +134,8 @@ for (const outcome of ['worked', 'failed', 'was reset'] as const) {
       <svg width="0" height="0"><symbol id="icon"><rect class="moves" width="30" height="30"/></symbol></svg>
       <div id="target" style="width: 200px; height: 120px">
         <svg width="200" height="60">${square(0, 'class="moves"')}<g style="opacity: 0.5">${square(1, 'class="moves" fill="blue"')}</g><use xlink:href="#icon"/></svg>
-        <canvas width="50" height="50"></canvas>
-        <img src="${otherSite}/image.svg" width="40" height="40">
       </div>`);
-    if (outcome === 'failed') {
-      // With an image from another site drawn on it, a canvas can't be read.
-      await page.locator('canvas').evaluate((canvas) =>
-        (canvas as HTMLCanvasElement).getContext('2d')!.drawImage(document.querySelector('img')!, 0, 0)
-      );
-    }
+    if (outcome === 'failed') await failCapture(page);
     const look = () =>
       page.evaluate(async () => {
         // Events of what just started come a frame later.
