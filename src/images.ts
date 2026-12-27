@@ -125,6 +125,21 @@ export const imagesLoaded = async (picture: string) => {
 };
 
 /**
+ * Makes a bitmap of a loaded picture, in this size. Only in WebKit: on a canvas, it draws the shadows in a picture
+ * upside down, and doesn't turn or scale them along with their box. In a bitmap they are right, but only if the
+ * picture hasn't been on a canvas yet. WebKit remembers how it drew some of them.
+ */
+export const toBitmap = async (image: HTMLImageElement, width: number, height: number) => {
+  if (!isWebKit()) return undefined;
+  try {
+    return await createImageBitmap(image, { resizeWidth: width, resizeHeight: height });
+  } catch {
+    // Too big, or Safari 14 and older. An effect with wrong shadows is better than none.
+    return undefined;
+  }
+};
+
+/**
  * For WebKit, which also leaves out a photo in a style the first time. Only an `<img>` can ask to decode at once,
  * but that counts for the photos in its own styles too. So this is one with that style, which can't be seen.
  * It is behind everything, so it is drawn first, and then the photo is ready for the rest of the picture.
