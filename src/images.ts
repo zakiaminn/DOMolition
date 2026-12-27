@@ -75,8 +75,22 @@ const getImage = (address: string) => {
   return image;
 };
 
-const MARK = `${BLANK_IMAGE}#`;
-const MARKS = new RegExp(`${encodeURIComponent(MARK)}(\\d+)`, 'g');
+// How long reading can hold up an effect, in ms. The page doesn't tell whether a background, a mask, an image in an
+// SVG, a poster or a font has loaded, and a server may never answer.
+const READ_AT_MOST = 3000;
+
+/** The one time limit for everything that an effect reads, from when it is called. */
+export const startLimit = (limit: AbortController) => {
+  const step = 100;
+  let left = READ_AT_MOST / step;
+  // In steps: while the page is too busy to take in what has been read, the time stands still.
+  const timer = setInterval(() => {
+    if (--left <= 0) limit.abort();
+  }, step);
+  limit.signal.addEventListener('abort', () => clearInterval(timer));
+};
+
+const MARKS = new RegExp(`${encodeURIComponent(BLANK_IMAGE)}(\\d{8})`, 'g');
 const isData = (address: string) => /^data:/i.test(address);
 
 /** True for an `<img>` that can have more than one file to choose from, and for the `<source>`s in a `<picture>`. */
@@ -90,6 +104,12 @@ export const hasChoice = (node: Node): node is HTMLImageElement | HTMLSourceElem
 export const isLoading = (node: Node): node is HTMLImageElement => {
   const { localName, complete, src } = node as HTMLImageElement;
   return localName === 'img' && !complete && !isData(src);
+};
+
+/** True for a video with only a poster. html-to-image would read that by itself, and wait for it. */
+export const isPoster = (node: Node): node is HTMLVideoElement => {
+  const { localName, currentSrc, poster } = node as HTMLVideoElement;
+  return localName === 'video' && !currentSrc && !!poster && !isData(poster);
 };
 
 /**
@@ -188,15 +208,20 @@ const withPixels = async (image: string | Promise<string>) => {
 };
 
 /**
- * Starts reading the images in a finished copy, and puts a mark in the place of each. html-to-image leaves
- * those alone, as they are `data:` addresses. Returns a function that waits for the images and
- * puts them in the picture that was made of the copy.
+ * The images for one effect, while they are read. Each gets a mark in its place: a blank image with a number at the
+ * end, which browsers don't look at. html-to-image leaves those alone, as they are `data:` addresses.
  */
-export const readImages = (copy: Element) => {
-  const images: Array<string | Promise<string>> = [];
+export const createImages = () => {
+  const reading: Array<Promise<void>> = [];
+  const read: string[] = [];
+  const mark = (image: string | Promise<string>) => {
+    const index = reading.length;
+    reading.push(Promise.resolve(image).then((address) => void (read[index] = address)));
+    return BLANK_IMAGE + String(index).padStart(8, '0');
+  };
   const link = document.createElement('a');
-  const mark = (image: string | Promise<string>) => MARK + (images.push(image) - 1);
   const marks = new Map<string, string>();
+  /** Starts reading the image at an address. */
   const markFor = (address: string) => {
     // In full: the same relative address can mean another file later on.
     link.href = address;
@@ -204,10 +229,25 @@ export const readImages = (copy: Element) => {
     marks.set(link.href, marked);
     return marked;
   };
-  const needsDecoding = isWebKit();
   // Every style with images in it, once.
   const styles = new Set<string>();
 
+  /** Puts the images in the picture that was made of the copy. What isn't there when the time is up is left blank. */
+  const putIn = async (picture: string, limit: AbortSignal) => {
+    const timeIsUp = new Promise<unknown>((resolve) => {
+      if (limit.aborted) resolve(undefined);
+      limit.onabort = resolve;
+    });
+    await Promise.race([Promise.all(reading), timeIsUp]);
+    return putFirst(picture, [...styles].map(decodeFirst).join('')).replace(MARKS, (_, index) => read[Number(index)] ?? BLANK_IMAGE);
+  };
+
+  return { mark, markFor, styles, putIn };
+};
+
+/** Starts reading the images in a finished copy, and puts a mark in the place of each. */
+export const readImages = (copy: Element, { mark, markFor, styles }: ReturnType<typeof createImages>) => {
+  const needsDecoding = isWebKit();
   for (const node of [copy, ...copy.querySelectorAll('*')] as Array<HTMLElement | SVGElement>) {
     // Not with `instanceof`: that is false for what comes out of an iframe.
     if (node.localName === 'img') {
@@ -230,7 +270,8 @@ export const readImages = (copy: Element) => {
     } else if (node.localName === 'image') {
       const address = (node as SVGImageElement).href?.baseVal;
       // Browsers prefer `href` to the older `xlink:href`, so that one can stay.
-      if (address && !isData(address)) node.setAttribute('href', markFor(address));
+      if (!address) node.setAttribute('href', BLANK_IMAGE);
+      else if (!isData(address)) node.setAttribute('href', markFor(address));
     }
     for (const name of ['background-image', 'mask-image', '-webkit-mask-image']) {
       const value = node.style?.getPropertyValue(name);
@@ -244,9 +285,4 @@ export const readImages = (copy: Element) => {
       if (needsDecoding && marked.includes('url("data:')) styles.add(`${name.replace(/^mask/, '-webkit-mask')}:${marked}`);
     }
   }
-
-  return async (picture: string) => {
-    const read = await Promise.all(images);
-    return putFirst(picture, [...styles].map(decodeFirst).join('')).replace(MARKS, (_, index) => read[index]);
-  };
 };
