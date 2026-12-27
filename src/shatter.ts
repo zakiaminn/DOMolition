@@ -1,6 +1,7 @@
 import { toSvg } from 'html-to-image';
 import { isEffect, type Effect, type ShatterEngineInstance, type ShatterOptions } from './engines/shared';
 import { BLANK_IMAGE, decodeAtOnce, hasChoice, imagesLoaded, keepChoice, loadImage, putFirst, readImages, toBitmap } from './images';
+import { marginsIn, setMargins } from './margins';
 
 /** Every option but the effect, which is a name in some entries and an imported effect in others. */
 export interface CommonConfig {
@@ -793,7 +794,10 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
       const caught: Element[] = [];
       const skipped = new Set<Node>();
       const keepSvgs = keepParts(element);
+      // For when the copy is finished: html-to-image writes the styles last.
+      const margins: Array<[copy: HTMLElement, margins: number[]]> = [];
       const beforeCopy = (node: Node) => {
+        marginsIn(node).forEach(([box, found]) => onCopy(box, caught, (copy) => void margins.push([copy as HTMLElement, found])));
         keepScroll(node, caught, skipped);
         keepSvgs(node, caught);
         if (hasChoice(node)) onCopy(node, caught, (copy) => keepChoice(node, copy));
@@ -813,6 +817,7 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
         // Not to pass any fonts: html-to-image looks here when the copy is finished, right before it would
         // read the images in it. So that is when we do that.
         get fontEmbedCSS() {
+          margins.splice(0).forEach(([copy, found]) => setMargins(copy, found));
           if (losesCorners()) {
             if (copy) keepCorners(copy);
             // A canvas, a video or an iframe, copied in another way (see `onCopy`). Without their shape, the corners are round.
