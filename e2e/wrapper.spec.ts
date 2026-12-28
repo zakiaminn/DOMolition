@@ -209,6 +209,67 @@ test('an open dialog breaks with the wrapper, also when there is nothing else in
   expect(await page.locator('dialog').evaluate((dialog) => dialog.matches(':modal'))).toBe(true);
 });
 
+for (const strict of [false, true]) {
+  test(`a trigger right after a reset gives pieces that are as visible as the first ones (Strict Mode: ${strict})`, async ({ page }) => {
+    // Its first frame stays, so it doesn't matter when we look.
+    await freezeWithoutCracks(page);
+    // The first is the wrapper's own transition, which is short. With the others it can't be seen yet by then.
+    for (const style of [undefined, { transition: 'opacity 1000s' }, { opacity: 0.5, transition: 'all 1s 1000s' }]) {
+      const render = (options: AppOptions = {}) => page.evaluate((options) => window.renderApp(options), { strict, effect: 'glass', style, ...options } satisfies AppOptions);
+      const wait = (frames: number) => page.evaluate(async (frames) => {
+        while (frames--) await new Promise(requestAnimationFrame);
+      }, frames);
+      const expectVisible = async (name: string, look: number) => {
+        await expect(canvas(page)).toHaveCount(1);
+        const alpha = await canvas(page).evaluate((canvas: HTMLCanvasElement) => {
+          const scale = canvas.width / window.innerWidth;
+          return canvas.getContext('2d')!.getImageData(100 * scale, 60 * scale, 1, 1).data[3] / 255;
+        });
+        expect.soft(alpha, `${name}, ${JSON.stringify(style)}`).toBeCloseTo(look);
+      };
+      const look = style?.opacity ?? 1;
+
+      await render();
+      await expect(page.locator('#target')).toHaveCount(1);
+      await wait(2);
+      await page.evaluate(() => document.getAnimations().forEach((animation) => animation.finish()));
+      await trigger(page);
+      await expectVisible('the first', look);
+
+      await page.evaluate(() => {
+        window.app.reset();
+        window.app.triggerShatter();
+      });
+      await expectVisible('in the same tick', look);
+
+      for (const frames of [1, 3]) {
+        await page.evaluate(() => window.app.reset());
+        await wait(frames);
+        await trigger(page);
+        await expectVisible(`${frames} frames later`, look);
+      }
+
+      await page.evaluate(() => window.app.reset());
+      for (const time of ['first', 'second']) {
+        await render({ isShattered: true });
+        await expectVisible(`with isShattered, the ${time} time`, look);
+        await render({ isShattered: false });
+        await expect(canvas(page)).toHaveCount(0);
+      }
+
+      // Another opacity while it is broken, which it gets when it is back.
+      await trigger(page);
+      await expect(canvas(page)).toHaveCount(1);
+      await render({ style: { ...style, opacity: 0.7 } });
+      await page.evaluate(() => window.app.reset());
+      await trigger(page);
+      await expectVisible('with another opacity', 0.7);
+
+      await page.evaluate(() => window.app.reset());
+    }
+  });
+}
+
 test('onGone is not called after a reset, and is again after the next trigger', async ({ page }) => {
   await renderApp(page, { effect: 'collapse', clearRubbleAfter: 50 });
   await trigger(page);
