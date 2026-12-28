@@ -56,7 +56,7 @@ export const layoutSize = (element: Target) => {
 type Styles = Partial<CSSStyleDeclaration>;
 
 /** How much an element is zoomed, with everything around it. Not every browser has `currentCSSZoom` for that. */
-const zoomOf = (element: Element) => {
+export const zoomOf = (element: Element) => {
   let zoom = 1;
   for (let node: Element | null = element; node; node = parentOf(node)) zoom *= parseFloat(getComputedStyle(node).zoom) || 1;
   return zoom;

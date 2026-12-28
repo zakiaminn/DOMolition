@@ -6,7 +6,7 @@ import {
 } from './images';
 import { marginsIn, setMargins } from './margins';
 import { copiedFrom, isMedia, mediaIn, setStyles, toImage } from './media';
-import { isTurned, layoutSize, parentOf, placeOf, transformOnScreen, type Target } from './places';
+import { isTurned, layoutSize, parentOf, placeOf, transformOnScreen, zoomOf, type Target } from './places';
 
 export type { Target };
 
@@ -849,6 +849,8 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
         height: '100vh',
         pointerEvents: 'none',
         zIndex: String(zIndex),
+        // Or a zoomed page would zoom the picture once more.
+        zoom: String(1 / zoomOf(document.body)),
       });
       // Back the store with device pixels and draw in CSS pixels so pieces stay crisp on retina.
       canvas.width = canvasWidth * dpr;
