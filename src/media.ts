@@ -2,6 +2,7 @@
 // too, but then a single one that the browser won't let us read makes the whole picture fail. So it skips them.
 import { BLANK_IMAGE, type createImages } from './images';
 import { contentOf } from './margins';
+import { isReturning, looksOf } from './returning';
 
 type Media = HTMLVideoElement | HTMLCanvasElement;
 
@@ -54,6 +55,7 @@ export const setStyles = ({ style }: HTMLElement, media: Media) => {
   for (const name of own) style.setProperty(name, own.getPropertyValue(name));
   style.minWidth = style.maxWidth = own.width;
   style.minHeight = style.maxHeight = own.height;
+  if (isReturning(media)) looksOf(media, media).forEach(([, look]) => Object.assign(style, look));
 };
 
 export const toImage = (media: Media, { markFor }: ReturnType<typeof createImages>) => {

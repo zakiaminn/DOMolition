@@ -10,6 +10,7 @@ import { addOpenParts, hideParts, openIn, type Picture } from './open';
 import {
   hasWindowScroll, isOnTop, isTurned, layoutSize, parentOf, placeOf, toWindow, transformOnScreen, zoomOf, type Target,
 } from './places';
+import { isReturning, looksOf, markReturning } from './returning';
 
 export type { Target };
 
@@ -586,6 +587,8 @@ const takePicture = async (element: Target, picture: ReturnType<typeof measure>,
       places.get(node)?.append(image);
       return false;
     }
+    // First, while the copy of an <svg> has the same shapes in it.
+    if (isReturning(node)) onCopy(copiedFrom(node), caught, (copy) => void moved.push(...looksOf(node, copy)));
     const inside = mediaIn(node as Element);
     if (inside.length) onCopy(copiedFrom(node as Element), caught, (copy) => inside.forEach((one) => places.set(one, copy)));
     marginsIn(node).forEach(([box, found]) => onCopy(box, caught, (copy) => void margins.push([copy as HTMLElement, found])));
@@ -723,6 +726,7 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
 
   let engine: ShatterEngineInstance | null = null;
   let canvas: HTMLCanvasElement | null = null;
+  let isHidden = false; // by hideElement(), so it has to come back
   let isReset = false; // the element is back to normal, by reset() or a failed capture
   let isFinished = false;
   let showParts = () => {};
@@ -742,6 +746,7 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
 
   // At once, unless asked otherwise: the element's own transition would fade it out under the pieces.
   const hideElement = (transition = 'none') => {
+    isHidden = true;
     element.style.transition = transition;
     element.style.opacity = '0';
     element.style.pointerEvents = 'none';
@@ -805,6 +810,7 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
     if (isSvg) element.style.visibility = prevVisibility;
     else element.inert = prevInert;
     showParts();
+    if (isHidden) markReturning(element);
   };
 
   const reset = () => {

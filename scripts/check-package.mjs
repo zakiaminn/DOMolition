@@ -62,10 +62,10 @@ try {
     ['melt', physics, 18],
     ['disintegrate', physics, 18],
     ['grid', voronoi, 46],
-    ['implode', voronoi, 45],
-    ['collapse', voronoi, 46],
+    ['implode', voronoi, 46],
+    ['collapse', voronoi, 47],
     ['slice', voronoi, 47],
-    ['glass', [], 53],
+    ['glass', [], 54],
   ]) {
     for (const [entry, name] of [['domolition/effects', 'shatter'], ['domolition/effects/react', 'RageQuitWrapper']]) {
       check(`only ${effect} from '${entry}' stays small`, () => {
