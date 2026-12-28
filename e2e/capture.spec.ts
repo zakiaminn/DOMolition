@@ -148,3 +148,14 @@ test('draws an inline element', async ({ render }) => {
   const run = await shatter(target, { shardCount: 4 });
   await expectPaintedAt(run, TEAL, box);
 });
+
+test("what is in a <noscript> isn't in the picture", async ({ render, page }) => {
+  const target = await render(`
+    <div id="target" style="width: 200px; background: teal">
+      <noscript>Please turn on JavaScript</noscript>
+      <div style="height: 40px; background: orange"></div>
+      <noscript><img src="/image.svg"></noscript>
+      <div style="height: 40px; background: khaki"></div>
+    </div>`);
+  await expectSameLook(page, target);
+});

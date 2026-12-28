@@ -765,6 +765,8 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
       // The copy that each video and canvas goes in.
       const places = new Map<Node, Element>();
       const beforeCopy = (node: Node) => {
+        // Chrome doesn't show it, and doesn't tell. Nothing runs scripts in a picture, so there it would be text.
+        if ((node as Element).localName === 'noscript') return false;
         const place = placeOf(node, element, picture);
         const keepPlace = (copy: Element) => void (place && moved.push([copy as HTMLElement, place]));
         if (isMedia(node)) {
