@@ -29,7 +29,7 @@ interface Case {
 }
 
 const show = (page: Page, { html, open = [], scroll = 0 }: Case) =>
-  page.evaluate(([html, scroll, ...open]) => {
+  page.evaluate(async ([html, scroll, ...open]) => {
     document.body.replaceChildren(document.createRange().createContextualFragment(html));
     const hosts = [...document.querySelectorAll<HTMLElement>('.host')];
     const roots = [document, ...hosts.map((host) => host.attachShadow({ mode: 'open' }))];
@@ -44,6 +44,7 @@ const show = (page: Page, { html, open = [], scroll = 0 }: Case) =>
     for (const list of document.querySelectorAll('.scrolled')) list.scrollTop = 50;
     window.scrollTo(0, Number(scroll));
     if (window.scrollY !== Number(scroll)) throw new Error('The test could not scroll that far');
+    await Promise.all(document.getAnimations().map((animation) => animation.finished));
   }, [html, String(scroll), ...open]);
 
 const canvases = (page: Page) => page.locator('canvas[data-domolition]');
@@ -86,11 +87,8 @@ const looks: Record<string, Record<string, Case>> = {
       html: element(popover('a') + popover('b', 'inset: 80px auto auto 100px; background: green') + popover('c', 'inset: 100px auto auto 120px; background: orange')),
       open: ['a', 'c', 'b'],
     },
-    // Safari doesn't know which of two in different shadow roots is in front, so these are in the order on the page.
     'in shadow roots': { html: element(component(dialog('a')) + component(popover('b', 'inset: 200px auto auto 250px'))), open: ['a', 'b'] },
-    'in a shadow root, in front of one on the page': { html: element(component(dialog('a')) + popover('b', 'inset: 150px auto auto 200px')), open: ['b', 'a'] },
-    'in a shadow root, behind one on the page': { html: element(popover('b', 'inset: 150px auto auto 200px') + component(dialog('a'))), open: ['a', 'b'] },
-    'around a slot': { html: element(component(dialog('a', '', '<slot></slot>'), block('background: lime'))), open: ['a'] },
+    'around a slot with a popover in it': { html: element(component(dialog('a', '', '<slot></slot>'), block('background: lime') + popover('b', 'inset: 150px auto auto 200px'))), open: ['a', 'b'] },
     'in a slot': { html: element(component('<div style="overflow: hidden; height: 20px; transform: translate(3px, 3px)"><slot></slot></div>', dialog('a'))), open: ['a'] },
     'not modal, and closed ones': { html: element(`<dialog open style="${SIZE}; margin: 10px 0 0 60px; background: crimson"></dialog>${dialog('a')}${popover('b')}`) },
   },
@@ -114,6 +112,10 @@ const looks: Record<string, Record<string, Case>> = {
     'no backdrop': { html: css('::backdrop { display: none }') + element(dialog('a')), open: ['a'] },
     'a coloured backdrop': { html: css('::backdrop { background: rgb(0 60 120 / 0.6); opacity: 0.7 }') + element(dialog('a')), open: ['a'] },
     'an element without a background': { html: element(dialog('a'), 'background: none'), open: ['a'] },
+    'a fade-in that keeps its last frame': {
+      html: css('@keyframes in { from { opacity: 0 } to { opacity: 1 } } dialog { animation: in 1ms both } dialog::backdrop { animation: in 1ms both }') + element(dialog('a')),
+      open: ['a'],
+    },
     'see-through': { html: element(dialog('a', 'opacity: 0.6')), open: ['a'] },
     'an outline and a hard shadow': { html: element(dialog('a', 'outline: 5px solid black; box-shadow: 10px 10px rgb(0 0 0 / 0.5)')), open: ['a'] },
     'its own transform': { html: element(dialog('a', 'margin: 0; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(0.5); translate: 10px 10px')), open: ['a'] },
@@ -125,7 +127,8 @@ const looks: Record<string, Record<string, Case>> = {
   'also when it is not over the element': {
     'next to it': { html: element(dialog('a'), 'width: 120px; height: 80px; overflow: hidden'), open: ['a'] },
     'half over it': { html: element(popover('a'), 'width: 120px; height: 100px; overflow: hidden'), open: ['a'] },
-    'bigger': { html: element(dialog('a', 'width: 500px; height: 380px; margin: 10px'), 'width: 120px; height: 80px; overflow: hidden'), open: ['a'] },
+    // Browsers give a dialog a `max-width` that is a part of the window.
+    'bigger, as wide as it can be': { html: element(dialog('a', 'width: 100%; height: 380px; margin: 10px'), 'width: 120px; height: 80px; overflow: hidden'), open: ['a'] },
     'half off screen': { html: element(dialog('a', 'margin: 0; left: -60px; top: 420px')), open: ['a'] },
     'off screen': { html: element(popover('a', 'left: -3000px') + dialog('b')), open: ['a', 'b'] },
     'without a size': { html: element(popover('a', 'width: 0; height: 0; overflow: visible', block('position: fixed; left: 100px; top: 300px'))), open: ['a'] },
@@ -189,6 +192,16 @@ const holdCapture = async (page: Page) => {
     release: () => page.evaluate(() => (window as unknown as { release: () => void }).release()),
   };
 };
+
+test('slice drops <body> out of view together with an open dialog', async ({ page, site }) => {
+  await page.goto(site);
+  await show(page, { html: css('::backdrop { display: none }') + rows(40) + dialog('a'), open: ['a'], scroll: 500, target: 'body' });
+  const run = await shatter(page.locator('body'), { effect: 'slice' });
+  await run.finished();
+  const isEmpty = await canvases(page).evaluate((canvas: HTMLCanvasElement) =>
+    !canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data.some(Boolean));
+  expect(isEmpty).toBe(true);
+});
 
 const openDialog = (page: Page) => page.locator('dialog').evaluate((dialog) => (dialog as HTMLDialogElement).showModal());
 const closeDialog = (page: Page) => page.locator('dialog').evaluate((dialog) => (dialog as HTMLDialogElement).close());

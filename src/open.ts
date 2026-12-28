@@ -33,12 +33,6 @@ const isAbove = (one: Element, other: Element) => {
   return left !== far;
 };
 
-/** How many shadow roots a node is in. */
-const depthOf = (node: Node): number => {
-  const root = node.getRootNode();
-  return root instanceof ShadowRoot ? 1 + depthOf(root.host) : 0;
-};
-
 /** Everything that is open in an element, from back to front. */
 export const openIn = (element: Element) => {
   const open: HTMLElement[] = [];
@@ -52,13 +46,8 @@ export const openIn = (element: Element) => {
   if (!hasTopLayer()) return open;
   if (element.shadowRoot) find(element.shadowRoot);
   find(element);
-  return open.sort((a, b) => {
-    const [isFirst, isSecond] = [isAbove(a, b), isAbove(b, a)];
-    if (isFirst !== isSecond) return isFirst ? 1 : -1;
-    // Older browsers can't tell, and say yes twice. Then it is the order on the page. Safari says no twice when the
-    // one in front is outside the shadow root of the other. It doesn't know about two in different shadow roots.
-    return isFirst ? 0 : depthOf(b) - depthOf(a);
-  });
+  // Older browsers can't tell, and Firefox and Safari not when one is in a shadow root. Then it stays the order on the page.
+  return open.sort((a, b) => Number(isAbove(a, b)) - Number(isAbove(b, a)));
 };
 
 /** Hides open parts, at once or in this many milliseconds, and returns what brings them back. */
