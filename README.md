@@ -112,7 +112,7 @@ While the UI is destroyed, changes to `opacity`, `pointerEvents` and `transition
 
 ### Only the effects you use
 
-The imports above bring all seven effects, about 55 kB gzipped with their dependencies. To make that less, import the effects themselves and pass them without quotes:
+The imports above bring all seven effects, about 56 kB gzipped with their dependencies. To make that less, import the effects themselves and pass them without quotes:
 
 ```js
 import { shatter, melt } from 'domolition/effects';
@@ -246,6 +246,8 @@ import { EFFECTS, type DestructionEffect } from 'domolition';
 Exported from `domolition/vanilla` (no React), from the main `domolition` entry, and as `window.DOMolition.shatter` in the `<script>` build.
 
 `element` is any HTML element or a whole `<svg>`. For a shape inside an `<svg>`, the promises reject and nothing happens to it.
+
+With `document.body`, everything you see in the window breaks, and the background of the page stays. `document.documentElement` (`<html>`) does the same.
 
 | Option | Type | Default | Description |
 | :--- | :--- | :--- | :--- |

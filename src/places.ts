@@ -56,7 +56,7 @@ export const layoutSize = (element: Target) => {
 type Styles = Partial<CSSStyleDeclaration>;
 
 /** How much an element is zoomed, with everything around it. Not every browser has `currentCSSZoom` for that. */
-const zoomOf = (element: Element) => {
+export const zoomOf = (element: Element) => {
   let zoom = 1;
   for (let node: Element | null = element; node; node = parentOf(node)) zoom *= parseFloat(getComputedStyle(node).zoom) || 1;
   return zoom;
@@ -90,6 +90,21 @@ const boxOf = (node: Element) => {
     : [width / Math.abs(m11), height / Math.abs(m22)];
   return { x: left + width / 2, y: top + height / 2, size, matrix: new DOMMatrix([m11, m12, m21, m22, 0, 0]) };
 };
+
+/** From places in an element, before anything zooms, scales or turns it, to places in the window. */
+export const toWindow = (node: Element) => {
+  const { x, y, size: [width, height], matrix } = boxOf(node);
+  return new DOMMatrix().translate(x, y).multiply(matrix).translate(-width / 2, -height / 2).scale(zoomOf(node));
+};
+
+/**
+ * True for `<body>`, unless it scrolls by itself. Browsers use its `overflow` for the window then, and on a page
+ * without a doctype it gives the scroll position of the window.
+ */
+export const hasWindowScroll = (node: Node) =>
+  node === document.body && [document.documentElement, document.body].some((one) => getComputedStyle(one).overflow === 'visible');
+
+const scrollOf = (node: Element) => (hasWindowScroll(node) ? [0, 0] : [node.scrollLeft, node.scrollTop]);
 
 /** How far a part is from the top left of a box around it, without its own transform. */
 const placeIn = (box: Element, part: Element) => {
@@ -132,7 +147,7 @@ export const placeOf = (
       node = parentOf(node)!;
       const { overflow, translate = 'none' } = getComputedStyle(node);
       // It sticks to this box, also in the picture.
-      if (!/visible|clip/.test(overflow)) return;
+      if (!/visible|clip/.test(overflow) && !hasWindowScroll(node)) return;
       if (node !== element && translate === 'none' && ownTransform(node).isIdentity) continue;
       const place = placeIn(node, inner);
       [x, y, inner] = [x + place[0], y + place[1], node];
@@ -156,15 +171,16 @@ export const placeOf = (
   while (node !== element && !isInAnchor) {
     node = parentOf(node)!;
     // The copy of a scrolled box is an anchor for absolute parts (see `keepScroll`), but not for fixed ones.
-    if (!isFixed && (node.scrollLeft || node.scrollTop) && !isAnchor(node, false)) isFixed = isMoved = true;
+    if (!isFixed && scrollOf(node).some(Boolean) && !isAnchor(node, false)) isFixed = isMoved = true;
     isInAnchor = isAnchor(node, isFixed, node === element ? style : {});
   }
   // It has the same anchor in the picture.
   if (isInAnchor && !isMoved && isAnchor(node, isFixed)) return;
   let [x, y] = placeIn(node, part);
   if (isInAnchor) {
-    x += (node.scrollLeft - node.clientLeft) * zoomOf(node);
-    y += (node.scrollTop - node.clientTop) * zoomOf(node);
+    const [left, top] = scrollOf(node);
+    x += (left - node.clientLeft) * zoomOf(node);
+    y += (top - node.clientTop) * zoomOf(node);
   }
   return {
     position: isFixed ? 'fixed' : 'absolute',
