@@ -10,6 +10,13 @@ export const parentOf = (node: Element): Element | null => {
   return node.assignedSlot ?? node.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
 };
 
+/** What browsers show in front of the whole page, whatever is around it. */
+export const ON_TOP = ':modal, :popover-open, :fullscreen';
+let hasPopovers: boolean | undefined;
+/** False when the browser has no popovers. Then the canvas can't get up there. */
+export const hasTopLayer = () => (hasPopovers ??= !!window.CSS?.supports?.('selector(:popover-open)'));
+export const isOnTop = (node: Element) => hasTopLayer() && node.matches(ON_TOP);
+
 /** What turns, scales or mirrors the element itself. Without `translate`. */
 const ownTransform = (node: Element) => {
   const { display, transform, scale, rotate } = getComputedStyle(node);
@@ -33,7 +40,10 @@ const ownTransform = (node: Element) => {
 /** Everything that turns, scales or mirrors the element on screen, from itself up to the page. Not where it is. */
 export const transformOnScreen = (element: Element) => {
   let matrix = new DOMMatrix();
-  for (let node: Element | null = element; node; node = parentOf(node)) matrix = ownTransform(node).multiply(matrix);
+  // What is around an open dialog doesn't turn it.
+  for (let node: Element | null = element; node; node = isOnTop(node) ? null : parentOf(node)) {
+    matrix = ownTransform(node).multiply(matrix);
+  }
   matrix.m41 = matrix.m42 = matrix.m43 = 0;
   return matrix;
 };

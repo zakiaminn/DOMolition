@@ -159,7 +159,7 @@ import { EFFECTS, type DestructionEffect } from 'domolition';
 
 > Needs a version newer than 1.5.0.
 
-The imports above bring all seven effects, about 56 kB gzipped with their dependencies. To make that less, import the effects themselves and pass them without quotes:
+The imports above bring all seven effects, about 57 kB gzipped with their dependencies. To make that less, import the effects themselves and pass them without quotes:
 
 ```js
 import { shatter, melt } from 'domolition/effects';
@@ -175,7 +175,7 @@ import { RageQuitWrapper, melt } from 'domolition/effects/react';
 </RageQuitWrapper>
 ```
 
-Your bundler then leaves out the rest. On its own, `melt` or `disintegrate` comes to about 16 kB, `grid`, `implode`, `collapse` or `slice` to about 44 kB, and `glass` to about 51 kB. `effect` is required here, and everything else works the same. With `require()` you still get all seven.
+Your bundler then leaves out the rest. On its own, `melt` or `disintegrate` comes to about 17 kB, `grid`, `implode`, `collapse` or `slice` to about 45 kB, and `glass` to about 52 kB. `effect` is required here, and everything else works the same. With `require()` you still get all seven.
 
 ## All options
 
@@ -237,7 +237,11 @@ Calling `shatter()` again on the same element before `reset()` (a double click, 
 
 ### Dialogs, popovers and fullscreen
 
-If the element is inside an open modal `<dialog>`, popover or fullscreen element, the effect plays in front of it and `zIndex` isn't used, because browsers show those above any z-index. Destroying a dialog itself doesn't close it, so call its `close()` when the effect is over.
+Browsers show an open modal `<dialog>`, popover or fullscreen element above any z-index. If the element is inside one, or has one open inside it, the effect plays in front of it and `zIndex` isn't used.
+
+What is open inside the element breaks with it, even when it's somewhere else on the screen. This needs a version newer than 1.5.0. What you open after calling `shatter()` stays, and so does everything in browsers that don't have popovers yet.
+
+Nothing is closed for you. If you destroy a dialog, or an element with a dialog open inside it, call the dialog's `close()` when the effect is over. Until then the page behind it stays dimmed and can't be used.
 
 ### The whole page
 

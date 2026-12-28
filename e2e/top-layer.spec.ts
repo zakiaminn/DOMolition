@@ -108,11 +108,9 @@ test('clearRubbleAfter removes the canvas in front of a dialog', async ({ render
   expect(await isDialogOpen(page)).toBe(true);
 });
 
-test('without popovers, the effect in a dialog still runs', async ({ render, page }) => {
-  const target = await render(DIALOG);
-  await openDialog(page);
-  // Like an older browser, where the unknown selector is an error.
-  await page.evaluate(() => {
+/** Like an older browser, where the unknown selector is an error. */
+const withoutPopovers = (page: Page) =>
+  page.evaluate(() => {
     const { supports } = CSS;
     const { matches } = Element.prototype;
     CSS.supports = (...query: [string]) => !query[0].includes(':popover-open') && supports(...query);
@@ -126,9 +124,24 @@ test('without popovers, the effect in a dialog still runs', async ({ render, pag
     Reflect.deleteProperty(HTMLElement.prototype, 'popover');
   });
 
+test('without popovers, the effect in a dialog still runs', async ({ render, page }) => {
+  const target = await render(DIALOG);
+  await openDialog(page);
+  await withoutPopovers(page);
+
   const run = await shatter(target, { effect: 'slice', zIndex: 5 });
   await run.finished();
   await expect(canvases(page)).toHaveCSS('z-index', '5');
   await run.reset();
   await expect(canvases(page)).toHaveCount(0);
+});
+
+test('without popovers, a dialog in the element stays as it is', async ({ render, page }) => {
+  const target = await render(`<div id="target" style="width: 200px; height: 120px; background: teal"><dialog style="${BOX}"></dialog></div>`);
+  await openDialog(page);
+  await withoutPopovers(page);
+  const run = await shatter(target, { effect: 'slice', zIndex: 5 });
+  await run.canvas();
+  await expect(canvases(page)).toHaveCSS('z-index', '5');
+  await expect(page.locator('dialog')).toHaveCSS('opacity', '1');
 });
