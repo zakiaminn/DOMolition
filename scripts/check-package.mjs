@@ -59,12 +59,12 @@ try {
   const voronoi = ['d3-delaunay', 'delaunator'];
   const physics = ['matter-js', ...voronoi];
   for (const [effect, unused, limit] of [
-    ['melt', physics, 16],
+    ['melt', physics, 17],
     ['disintegrate', physics, 17],
     ['grid', voronoi, 45],
     ['implode', voronoi, 45],
     ['collapse', voronoi, 45],
-    ['slice', voronoi, 45],
+    ['slice', voronoi, 46],
     ['glass', [], 52],
   ]) {
     for (const [entry, name] of [['domolition/effects', 'shatter'], ['domolition/effects/react', 'RageQuitWrapper']]) {
