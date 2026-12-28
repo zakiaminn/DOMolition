@@ -178,7 +178,7 @@ export const Card = () => {
       </div>
     </div>
     <p>
-      Every option is in the <a href="https://github.com/zakiaminn/DOMolition#readme">README</a>.
+      Every option is in the <a href="https://github.com/zakiaminn/DOMolition/blob/main/docs/guide.md">guide</a>.
     </p>
   </section>
 );
