@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { differentPixels, expect, expectPaintedAt, expectSameLook, freezeWithoutCracks, shatter, test, type Color } from './helpers';
+import { differentPixels, expect, expectSameLook, freezeWithoutCracks, shatter, test } from './helpers';
 
 // Places don't depend on it, and WebKit would use 2, which makes everything here a lot slower.
 test.use({ deviceScaleFactor: 1 });
@@ -230,28 +230,4 @@ test('a whole page looks the same as on screen, and nothing on it is touched', a
   // Only what hiding the element itself writes.
   const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen);
   expect(seen.filter((change) => !/^attributes (style|inert) target$/.test(change))).toEqual([]);
-});
-
-test('an open popover and dialog in the element are where they are on screen', async ({ render, page }) => {
-  const RED: Color = [200, 0, 0];
-  const BLUE: Color = [0, 0, 200];
-  const target = await render(`
-    ${room(100)}
-    <style>::backdrop { display: none } :is(dialog, [popover]) { padding: 0; border: 0; outline: 0; width: 80px; height: 40px }</style>
-    <div id="target" style="background: khaki">
-      ${rows(40)}
-      <dialog style="background: rgb(${RED})"></dialog>
-      <div popover="manual" style="margin: 200px; background: rgb(${BLUE})"></div>
-    </div>
-    ${room(800)}`);
-  await prepare(page, 0, 300);
-  await page.evaluate(() => {
-    document.querySelector('dialog')!.showModal();
-    document.querySelector<HTMLElement>('[popover]')!.showPopover();
-  });
-  const places = [await page.locator('dialog').boundingBox(), await page.locator('[popover]').boundingBox()];
-  // These stay on the page, in front of the effect. So this looks at the picture itself.
-  const run = await shatter(target, { effect: 'glass', shardCount: 4 });
-  await expectPaintedAt(run, RED, places[0]);
-  await expectPaintedAt(run, BLUE, places[1]);
 });

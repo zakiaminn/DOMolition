@@ -191,6 +191,24 @@ test('fixed, sticky and absolute parts are where they are on screen, also the se
   }
 });
 
+test('an open dialog breaks with the wrapper, also when there is nothing else in it', async ({ page }) => {
+  await renderApp(page, { effect: 'glass' });
+  await page.locator('#target').evaluate((element) => {
+    element.style.height = '0';
+    element.innerHTML = '<dialog style="border: 0; outline: 0; width: 200px; height: 100px; background: orange"></dialog>';
+    element.querySelector('dialog')!.showModal();
+  });
+  await freezeWithoutCracks(page);
+  const before = await page.screenshot();
+  await trigger(page);
+  await expect(canvas(page)).toHaveCount(1);
+  await expect(page.locator('dialog')).toHaveCSS('opacity', '0');
+  expect(await differentPixels(page, before, await page.screenshot())).toBe(0);
+  await page.evaluate(() => window.app.reset());
+  await expect(page.locator('dialog')).toHaveCSS('opacity', '1');
+  expect(await page.locator('dialog').evaluate((dialog) => dialog.matches(':modal'))).toBe(true);
+});
+
 test('onGone is not called after a reset, and is again after the next trigger', async ({ page }) => {
   await renderApp(page, { effect: 'collapse', clearRubbleAfter: 50 });
   await trigger(page);
