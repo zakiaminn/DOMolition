@@ -33,16 +33,32 @@ const isAbove = (one: Element, other: Element) => {
   return left !== far;
 };
 
-/** Everything that is open in an element, from back to front. Older browsers don't know, so there it is the order on the page. */
+/** How many shadow roots a node is in. */
+const depthOf = (node: Node): number => {
+  const root = node.getRootNode();
+  return root instanceof ShadowRoot ? 1 + depthOf(root.host) : 0;
+};
+
+/** Everything that is open in an element, from back to front. */
 export const openIn = (element: Element) => {
-  const find = (root: Element | ShadowRoot): HTMLElement[] => [
-    ...root.querySelectorAll<HTMLElement>(ON_TOP),
-    ...[root, ...root.querySelectorAll('*')].flatMap((node) => ('shadowRoot' in node && node.shadowRoot ? find(node.shadowRoot) : [])),
-  ];
-  if (!hasTopLayer()) return [];
-  // It can be open and not on screen, in something that is hidden.
-  const open = find(element).filter((node) => node.getClientRects().length);
-  return open.sort((a, b) => Number(isAbove(a, b)) - Number(isAbove(b, a)));
+  const open: HTMLElement[] = [];
+  const find = (root: ParentNode) => {
+    for (const node of root.querySelectorAll<HTMLElement>('*')) {
+      // It can be open and not on screen, in something that is hidden.
+      if (node.matches(ON_TOP) && node.getClientRects().length) open.push(node);
+      if (node.shadowRoot) find(node.shadowRoot);
+    }
+  };
+  if (!hasTopLayer()) return open;
+  if (element.shadowRoot) find(element.shadowRoot);
+  find(element);
+  return open.sort((a, b) => {
+    const [isFirst, isSecond] = [isAbove(a, b), isAbove(b, a)];
+    if (isFirst !== isSecond) return isFirst ? 1 : -1;
+    // Older browsers can't tell, and say yes twice. Then it is the order on the page. Safari says no twice when the
+    // one in front is outside the shadow root of the other. It doesn't know about two in different shadow roots.
+    return isFirst ? 0 : depthOf(b) - depthOf(a);
+  });
 };
 
 /** Hides open parts, at once or in this many milliseconds, and returns what brings them back. */
