@@ -925,7 +925,7 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
         startY: top,
         canvasWidth,
         canvasHeight,
-        outline,
+        outlines: outline && [outline],
         onGone: resolveGone,
         onComplete: (settled) => {
           if (isReset) return;

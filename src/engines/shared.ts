@@ -16,10 +16,10 @@ export interface ShatterOptions {
   canvasWidth: number;
   canvasHeight: number;
   /**
-   * The corners of an element that is rotated or skewed, in order, in element-local CSS px.
-   * The bitmap is a box around it then, with nothing in its corners.
+   * The corners of what is in the bitmap, in order, in bitmap-local CSS px. Only when that can leave some of it
+   * empty: a rotated or skewed element, or one with something open in it, such as a dialog next to it.
    */
-  outline?: Point[];
+  outlines?: Point[][];
   /** Called once, when the picture has clearly broken up. The effect plays on. */
   onGone?: () => void;
   /** `settled` is false when the time limit cut the effect off, so pieces may still be showing. */
@@ -157,5 +157,12 @@ export const seededRandom = (seed: number) => {
     return x - Math.floor(x);
   };
 };
+
+export const cornersOf = (left: number, top: number, right: number, bottom: number): Point[] => [
+  { x: left, y: top },
+  { x: right, y: top },
+  { x: right, y: bottom },
+  { x: left, y: bottom },
+];
 
 export const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));

@@ -84,7 +84,7 @@ export const drawGlassCracks = (
 
 // Brittle fracture: cracks appear, hold for a beat, then the pane shatters.
 export const createGlassEngine = (opts: ShatterOptions): ShatterEngineInstance => {
-  const { width, height, shardCount = 150, sourceCanvas, ctx, startX, startY, canvasWidth, canvasHeight, outline, onGone, onComplete } = opts;
+  const { width, height, shardCount = 150, sourceCanvas, ctx, startX, startY, canvasWidth, canvasHeight, outlines, onGone, onComplete } = opts;
 
   const engine = Matter.Engine.create({ enableSleeping: true });
   engine.gravity.y = 1;
@@ -145,9 +145,9 @@ export const createGlassEngine = (opts: ShatterOptions): ShatterEngineInstance =
       ctx.clearRect(0, 0, canvasWidth, canvasHeight);
       ctx.drawImage(sourceCanvas, startX, startY, width, height);
       ctx.save();
-      if (outline) {
+      if (outlines) {
         ctx.beginPath();
-        for (const { x, y } of outline) ctx.lineTo(startX + x, startY + y);
+        for (const outline of outlines) outline.forEach(({ x, y }, i) => ctx[i ? 'lineTo' : 'moveTo'](startX + x, startY + y));
         ctx.clip();
       }
       drawGlassCracks(ctx, width, height, shardCount, startX, startY);
