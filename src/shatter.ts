@@ -6,7 +6,9 @@ import {
 } from './images';
 import { marginsIn, setMargins } from './margins';
 import { copiedFrom, isMedia, mediaIn, setStyles, toImage } from './media';
-import { isTurned, layoutSize, parentOf, placeOf, transformOnScreen, zoomOf, type Target } from './places';
+import {
+  hasWindowScroll, isTurned, layoutSize, parentOf, placeOf, toWindow, transformOnScreen, zoomOf, type Target,
+} from './places';
 
 export type { Target };
 
@@ -87,17 +89,49 @@ const keepsMarginsInside = (element: Element, { position, writingMode }: CSSStyl
 const ratio = (shown: number, laidOut: number) => (Math.abs(shown - laidOut) < 1 ? 1 : shown / laidOut);
 
 /**
+ * `measure()` for `<body>`. That picture shows what the window shows: a page can be too long for one picture, and
+ * what is in `<body>` can stick out of its box, or be somewhere else.
+ */
+const measurePage = (body: HTMLElement, style: Partial<CSSStyleDeclaration>) => {
+  Object.assign(style, {
+    transform: String(toWindow(body)),
+    transformOrigin: '0 0',
+    transformBox: 'border-box',
+    // These can be a part of the box around it, and in the picture that is the window.
+    minWidth: '0',
+    minHeight: '0',
+    maxWidth: 'none',
+    maxHeight: 'none',
+  });
+  if (hasWindowScroll(body)) style.overflow = 'visible';
+  // With no background on <html>, browsers paint that of <body> on the window. There it stays, also when <body> is hidden.
+  const { backgroundColor, backgroundImage } = getComputedStyle(document.documentElement);
+  if (backgroundColor === 'rgba(0, 0, 0, 0)' && backgroundImage === 'none') style.background = 'none';
+
+  const { left, top } = body.getBoundingClientRect();
+  const width = window.innerWidth;
+  // A little higher than the window, so that `slice` drops it out of view. Or it would be left standing on the bottom.
+  const height = window.innerHeight + 2;
+  return {
+    style, anchor: { x: left, y: top }, left: 0, top: 0, width, height, copyWidth: width, copyHeight: height,
+    outline: undefined, isEmpty: !body.getClientRects().length || !width || !window.innerHeight,
+  };
+};
+
+/**
  * How to take the picture: where it goes on screen, the room its copy needs, and style overrides
  * for the copy. The copy has to sit at the top left of its own picture, so anything that moves
  * the element around the page (margin, offsets, translation) is dropped, or it would slide out
  * of frame. Rotation and mirroring stay: they are part of how the element looks.
+ *
+ * `anchor` is a point of the element that stays where it is when its box changes.
  */
 const measure = (element: Target) => {
   const own = getComputedStyle(element);
   const [offsetWidth, offsetHeight] = layoutSize(element);
   const rect = element.getBoundingClientRect();
   const matrix = transformOnScreen(element);
-  const middle = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  const anchor = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
   const style: Partial<CSSStyleDeclaration> = {
     margin: '0',
     inset: 'auto',
@@ -117,6 +151,8 @@ const measure = (element: Target) => {
   // Margins never stick out of a float, and nothing else in it changes.
   if (keepsMarginsInside(element, own)) style.cssFloat = 'left';
 
+  if (element === document.body) return measurePage(element, style);
+
   if (!isTurned(matrix)) {
     const [x, y, z] = [matrix.m11, matrix.m22, matrix.m33].map((value) => (value < 0 ? -1 : 1));
     if (own.transform !== 'none' || x < 0 || y < 0) {
@@ -126,7 +162,7 @@ const measure = (element: Target) => {
     const width = offsetWidth * ratio(rect.width, offsetWidth);
     const height = offsetHeight * ratio(rect.height, offsetHeight);
     return {
-      style, middle, left: rect.left, top: rect.top, width, height, copyWidth: offsetWidth, copyHeight: offsetHeight,
+      style, anchor, left: rect.left, top: rect.top, width, height, copyWidth: offsetWidth, copyHeight: offsetHeight,
       outline: undefined, isEmpty: width < 1 || height < 1,
     };
   }
@@ -159,7 +195,7 @@ const measure = (element: Target) => {
   // Without this, a shadow would be cut off by the edges of the picture.
   if (own.clipPath === 'none') style.clipPath = 'inset(0)';
   return {
-    style, middle, left, top, width, height, copyWidth: width, copyHeight: height,
+    style, anchor, left, top, width, height, copyWidth: width, copyHeight: height,
     outline, isEmpty: Math.min(offsetWidth, offsetHeight, rect.width, rect.height) < 1,
   };
 };
@@ -221,7 +257,7 @@ let scrollCopies = 0;
  * What shouldn't be copied at all is added to `skipped`.
  */
 const keepScroll = (node: Node, caught: Element[], skipped: Set<Node>) => {
-  if (!(node instanceof HTMLElement)) return;
+  if (!(node instanceof HTMLElement) || hasWindowScroll(node)) return;
   const { scrollLeft, scrollTop, clientWidth, clientHeight, offsetWidth, offsetHeight } = node;
   const own = getComputedStyle(node);
   const isScrolled = scrollLeft !== 0 || scrollTop !== 0;
@@ -527,10 +563,10 @@ const draw = async (svg: string, width: number, height: number) => {
  * popover or fullscreen element, or one itself. Those are above any z-index.
  * False when the browser has no popovers, as the canvas can't get up there then.
  */
-const isInTopLayer = (element: Target) => {
+const isInTopLayer = (element: Target, home: Element) => {
   if (!window.CSS?.supports?.('selector(:popover-open)')) return false;
-  // Stops at <body>: the canvas goes in there, so a fullscreen page holds it already.
-  for (let node: Element | null = element; node && node !== document.body; node = parentOf(node)) {
+  // Stops where the canvas goes: if that is fullscreen, it holds the canvas already.
+  for (let node: Element | null = element; node && node !== home; node = parentOf(node)) {
     if (node.matches(':modal, :popover-open, :fullscreen')) return true;
   }
   return false;
@@ -581,6 +617,9 @@ type Run = (onComplete?: () => void) => ShatterHandle;
  * ```
  */
 export const shatter = (element: Target, config: ShatterConfig): ShatterHandle => {
+  // The canvas can't go outside <html>. Everything on the page is in <body>, so breaking that looks the same.
+  if (document.body && element === document.documentElement) return shatter(document.body, config);
+
   const {
     effect,
     shardCount = 150,
@@ -603,6 +642,7 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
   const prevPointerEvents = element.style.pointerEvents;
   const prevTransition = element.style.transition;
   const isSvg = element instanceof SVGElement;
+  const isPage = element === document.body;
   const prevInert = !isSvg && element.inert;
   const prevVisibility = element.style.visibility;
 
@@ -828,11 +868,11 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
       const now = measure(element);
       if (now.isEmpty) return finishWithoutEffect();
       let { left, top, width, height, outline } = now;
-      if (picture.outline || outline) {
+      if (picture.outline || outline || isPage) {
         // It can still be turning. Then the box around it changes, but its middle doesn't.
         ({ width, height, outline } = picture);
-        left = picture.left + now.middle.x - picture.middle.x;
-        top = picture.top + now.middle.y - picture.middle.y;
+        left = picture.left + now.anchor.x - picture.anchor.x;
+        top = picture.top + now.anchor.y - picture.anchor.y;
       }
       const canvasWidth = window.innerWidth;
       const canvasHeight = window.innerHeight;
@@ -840,7 +880,9 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
       canvas = document.createElement('canvas');
       canvas.setAttribute('aria-hidden', 'true');
       canvas.dataset.domolition = effect.name;
-      const inTopLayer = isInTopLayer(element);
+      // Next to a hidden <body>, or it would be hidden too.
+      const home = isPage ? document.documentElement : document.body;
+      const inTopLayer = isInTopLayer(element, home);
       Object.assign(canvas.style, {
         // Popovers come with a border, padding, a background and more, which would move the picture.
         ...(inTopLayer && { all: 'initial' }),
@@ -852,7 +894,7 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
         pointerEvents: 'none',
         zIndex: String(zIndex),
         // Or a zoomed page would zoom the picture once more.
-        zoom: String(1 / zoomOf(document.body)),
+        zoom: String(1 / zoomOf(home)),
       });
       // Back the store with device pixels and draw in CSS pixels so pieces stay crisp on retina.
       canvas.width = canvasWidth * dpr;
@@ -860,7 +902,7 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
       const ctx = canvas.getContext('2d');
       if (!ctx) throw new Error('DOMolition: 2D canvas context unavailable');
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      document.body.appendChild(canvas);
+      home.appendChild(canvas);
       if (inTopLayer) showInTopLayer(canvas);
       hideElement();
 

@@ -85,7 +85,8 @@ export const shatter = async (element: Locator, config: Omit<DOMolition.ShatterC
           observer.disconnect();
           resolve(added.getContext('2d')!.getImageData(0, 0, added.width, added.height));
         }
-      }).observe(document.body, { childList: true });
+        // Not only in <body>: when that is the element, the canvas goes next to it.
+      }).observe(document.documentElement, { childList: true, subtree: true });
     });
 
     const run = {
