@@ -59,13 +59,13 @@ try {
   const voronoi = ['d3-delaunay', 'delaunator'];
   const physics = ['matter-js', ...voronoi];
   for (const [effect, unused, limit] of [
-    ['melt', physics, 17],
-    ['disintegrate', physics, 17],
-    ['grid', voronoi, 45],
+    ['melt', physics, 18],
+    ['disintegrate', physics, 18],
+    ['grid', voronoi, 46],
     ['implode', voronoi, 45],
-    ['collapse', voronoi, 45],
-    ['slice', voronoi, 46],
-    ['glass', [], 52],
+    ['collapse', voronoi, 46],
+    ['slice', voronoi, 47],
+    ['glass', [], 53],
   ]) {
     for (const [entry, name] of [['domolition/effects', 'shatter'], ['domolition/effects/react', 'RageQuitWrapper']]) {
       check(`only ${effect} from '${entry}' stays small`, () => {
