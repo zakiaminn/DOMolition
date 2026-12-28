@@ -558,6 +558,78 @@ const draw = async (svg: string, width: number, height: number) => {
   return canvas;
 };
 
+/** Takes a high-fidelity picture of an element, on a canvas with `dpr` pixels per CSS pixel. */
+const takePicture = async (element: Target, picture: ReturnType<typeof measure>, dpr: number) => {
+  const caught: Element[] = [];
+  const skipped = new Set<Node>();
+  const keepSvgs = keepParts(element);
+  // For when the copy is finished: html-to-image writes the styles last.
+  const margins: Array<[copy: HTMLElement, margins: number[]]> = [];
+  const moved: Array<[copy: HTMLElement, place: Partial<CSSStyleDeclaration>]> = [];
+  const limit = new AbortController();
+  const images = createImages(limit.signal);
+  // The copy that each video and canvas goes in.
+  const places = new Map<Node, Element>();
+  const beforeCopy = (node: Node) => {
+    // Chrome doesn't show it, and doesn't tell. Nothing runs scripts in a picture, so there it would be text.
+    if ((node as Element).localName === 'noscript') return false;
+    const place = placeOf(node, element, picture);
+    const keepPlace = (copy: Element) => void (place && moved.push([copy as HTMLElement, place]));
+    if (isMedia(node)) {
+      const image = toImage(node, images);
+      keepPlace(image);
+      // Everything before it is in there already.
+      places.get(node)?.append(image);
+      return false;
+    }
+    const inside = mediaIn(node as Element);
+    if (inside.length) onCopy(copiedFrom(node as Element), caught, (copy) => inside.forEach((one) => places.set(one, copy)));
+    marginsIn(node).forEach(([box, found]) => onCopy(box, caught, (copy) => void margins.push([copy as HTMLElement, found])));
+    keepScroll(node, caught, skipped);
+    keepSvgs(node, caught);
+    if (hasChoice(node)) onCopy(node, caught, (copy) => keepChoice(node, copy));
+    // Last, so it gets the copy that is really used.
+    if (place) onCopy(copiedFrom(node as Element), caught, keepPlace);
+    return !skipped.has(node);
+  };
+  // When the element itself is a video or a canvas, its image is what gets copied.
+  const media = isMedia(element) && element;
+  const source = media ? toImage(media, images) : element;
+  if (!media) beforeCopy(element);
+  // Last as well.
+  let copy!: HTMLElement;
+  onCopy(copiedFrom(source), caught, (made) => void (copy = made as HTMLElement));
+  const svg = await toSvg(source as HTMLElement, {
+    // Called for everything inside the element, right before it is copied.
+    filter: beforeCopy,
+    width: picture.copyWidth,
+    height: picture.copyHeight,
+    style: picture.style,
+    // Not to pass any fonts: html-to-image looks here when the copy is finished, right before it would
+    // read the images in it. So that is when we do that.
+    get fontEmbedCSS() {
+      margins.splice(0).forEach(([copy, found]) => setMargins(copy, found));
+      moved.forEach(([{ style }, place]) => Object.assign(style, place));
+      // An image that isn't on the page has no styles, so its copy has none either.
+      if (media) setStyles(copy, media);
+      if (losesCorners()) keepCorners(copy);
+      readImages(copy, images);
+      startLimit(limit);
+      return undefined;
+    },
+    // It still reads fonts. It remembers those by address, and would leave out the part after `?`.
+    includeQueryParams: true,
+    fetchRequestInit: { signal: limit.signal },
+    get imagePlaceholder() {
+      // It would remember what came too late as blank. Then it just leaves out that font.
+      if (limit.signal.aborted) throw limit.signal;
+      return BLANK_IMAGE;
+    },
+  }).finally(() => caught.forEach((node) => Reflect.deleteProperty(node, 'cloneNode')));
+  const withImages = await images.putIn(svg);
+  return draw(holdInPlace(withImages), picture.width * dpr, picture.height * dpr);
+};
+
 /**
  * True when the element is in the browser's top layer: inside an open modal dialog,
  * popover or fullscreen element, or one itself. Those are above any z-index.
@@ -787,81 +859,14 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
 
   (async () => {
     try {
-      // 1. Capture: take a high-fidelity picture of the element.
+      // 1. Capture: take a picture of the element.
       const dpr = window.devicePixelRatio || 1;
       const picture = measure(element);
       if (picture.isEmpty) return finishWithoutEffect();
       // After reset() and another effect right away, two copies at once would get in each other's way.
       await undefined;
       if (isReset) return;
-      const caught: Element[] = [];
-      const skipped = new Set<Node>();
-      const keepSvgs = keepParts(element);
-      // For when the copy is finished: html-to-image writes the styles last.
-      const margins: Array<[copy: HTMLElement, margins: number[]]> = [];
-      const moved: Array<[copy: HTMLElement, place: Partial<CSSStyleDeclaration>]> = [];
-      const limit = new AbortController();
-      const images = createImages(limit.signal);
-      // The copy that each video and canvas goes in.
-      const places = new Map<Node, Element>();
-      const beforeCopy = (node: Node) => {
-        // Chrome doesn't show it, and doesn't tell. Nothing runs scripts in a picture, so there it would be text.
-        if ((node as Element).localName === 'noscript') return false;
-        const place = placeOf(node, element, picture);
-        const keepPlace = (copy: Element) => void (place && moved.push([copy as HTMLElement, place]));
-        if (isMedia(node)) {
-          const image = toImage(node, images);
-          keepPlace(image);
-          // Everything before it is in there already.
-          places.get(node)?.append(image);
-          return false;
-        }
-        const inside = mediaIn(node as Element);
-        if (inside.length) onCopy(copiedFrom(node as Element), caught, (copy) => inside.forEach((one) => places.set(one, copy)));
-        marginsIn(node).forEach(([box, found]) => onCopy(box, caught, (copy) => void margins.push([copy as HTMLElement, found])));
-        keepScroll(node, caught, skipped);
-        keepSvgs(node, caught);
-        if (hasChoice(node)) onCopy(node, caught, (copy) => keepChoice(node, copy));
-        // Last, so it gets the copy that is really used.
-        if (place) onCopy(copiedFrom(node as Element), caught, keepPlace);
-        return !skipped.has(node);
-      };
-      // When the element itself is a video or a canvas, its image is what gets copied.
-      const media = isMedia(element) && element;
-      const source = media ? toImage(media, images) : element;
-      if (!media) beforeCopy(element);
-      // Last as well.
-      let copy!: HTMLElement;
-      onCopy(copiedFrom(source), caught, (made) => void (copy = made as HTMLElement));
-      const svg = await toSvg(source as HTMLElement, {
-        // Called for everything inside the element, right before it is copied.
-        filter: beforeCopy,
-        width: picture.copyWidth,
-        height: picture.copyHeight,
-        style: picture.style,
-        // Not to pass any fonts: html-to-image looks here when the copy is finished, right before it would
-        // read the images in it. So that is when we do that.
-        get fontEmbedCSS() {
-          margins.splice(0).forEach(([copy, found]) => setMargins(copy, found));
-          moved.forEach(([{ style }, place]) => Object.assign(style, place));
-          // An image that isn't on the page has no styles, so its copy has none either.
-          if (media) setStyles(copy, media);
-          if (losesCorners()) keepCorners(copy);
-          readImages(copy, images);
-          startLimit(limit);
-          return undefined;
-        },
-        // It still reads fonts. It remembers those by address, and would leave out the part after `?`.
-        includeQueryParams: true,
-        fetchRequestInit: { signal: limit.signal },
-        get imagePlaceholder() {
-          // It would remember what came too late as blank. Then it just leaves out that font.
-          if (limit.signal.aborted) throw limit.signal;
-          return BLANK_IMAGE;
-        },
-      }).finally(() => caught.forEach((node) => Reflect.deleteProperty(node, 'cloneNode')));
-      const withImages = await images.putIn(svg);
-      const sourceCanvas = await draw(holdInPlace(withImages), picture.width * dpr, picture.height * dpr);
+      const sourceCanvas = await takePicture(element, picture, dpr);
       if (isReset) return;
 
       // 2. The swap: hide the real element but keep it in the layout.
