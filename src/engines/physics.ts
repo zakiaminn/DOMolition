@@ -28,14 +28,14 @@ export const isBodyDone = (body: Matter.Body, canvasWidth: number, canvasHeight:
 /**
  * Pieces that start entirely below the viewport would spawn inside the floor
  * and get flung out. Nobody can see them anyway, so drop them. The same goes for
- * pieces next to a rotated element: the rubble would lie on something invisible.
+ * pieces with nothing in them: the rubble would lie on something invisible.
  */
 export const keepVisible = (
   bodies: Matter.Body[],
-  { canvasHeight, outline, startX, startY }: Pick<ShatterOptions, 'canvasHeight' | 'outline' | 'startX' | 'startY'>
+  { canvasHeight, outlines, startX, startY }: Pick<ShatterOptions, 'canvasHeight' | 'outlines' | 'startX' | 'startY'>
 ) => {
-  const shape = outline && createPolyBody(outline, startX, startY);
-  return bodies.filter((b) => b.bounds.min.y < canvasHeight && (!shape || Matter.Collision.collides(b, shape)));
+  const shapes = outlines?.map((outline) => createPolyBody(outline, startX, startY)!);
+  return bodies.filter((b) => b.bounds.min.y < canvasHeight && (!shapes || shapes.some((shape) => Matter.Collision.collides(b, shape))));
 };
 
 // Data stashed on a polygon body so the renderer knows which slice of the bitmap it owns.

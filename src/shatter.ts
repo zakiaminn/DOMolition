@@ -6,8 +6,9 @@ import {
 } from './images';
 import { marginsIn, setMargins } from './margins';
 import { copiedFrom, isMedia, mediaIn, setStyles, toImage } from './media';
+import { addOpenParts, hideParts, openIn, type Picture } from './open';
 import {
-  hasWindowScroll, isTurned, layoutSize, parentOf, placeOf, toWindow, transformOnScreen, zoomOf, type Target,
+  hasWindowScroll, isOnTop, isTurned, layoutSize, parentOf, placeOf, toWindow, transformOnScreen, zoomOf, type Target,
 } from './places';
 
 export type { Target };
@@ -29,8 +30,8 @@ export interface CommonConfig {
   clearRubbleAfter?: number;
   /**
    * z-index of the full-screen effect canvas. Default 2147483000 (above nearly everything).
-   * Not used for an element in an open modal dialog, popover or fullscreen element:
-   * the browser shows those above any z-index, so the effect plays in front of them.
+   * Not used for an element in an open modal dialog, popover or fullscreen element, or with one
+   * open in it: the browser shows those above any z-index, so the effect plays in front of them.
    */
   zIndex?: number;
   /**
@@ -89,12 +90,13 @@ const keepsMarginsInside = (element: Element, { position, writingMode }: CSSStyl
 const ratio = (shown: number, laidOut: number) => (Math.abs(shown - laidOut) < 1 ? 1 : shown / laidOut);
 
 /**
- * `measure()` for `<body>`. That picture shows what the window shows: a page can be too long for one picture, and
- * what is in `<body>` can stick out of its box, or be somewhere else.
+ * `measure()` for a picture that shows what the window shows, with everything in its place there. For `<body>`: a page
+ * can be too long for one picture, and what is in it can stick out of its box, or be somewhere else. And for what is
+ * open in an element, so its shadow fits too.
  */
-const measurePage = (body: HTMLElement, style: Partial<CSSStyleDeclaration>) => {
+const measureInWindow = (element: Element, style: Partial<CSSStyleDeclaration>) => {
   Object.assign(style, {
-    transform: String(toWindow(body)),
+    transform: String(toWindow(element)),
     transformOrigin: '0 0',
     transformBox: 'border-box',
     // These can be a part of the box around it, and in the picture that is the window.
@@ -103,18 +105,18 @@ const measurePage = (body: HTMLElement, style: Partial<CSSStyleDeclaration>) => 
     maxWidth: 'none',
     maxHeight: 'none',
   });
-  if (hasWindowScroll(body)) style.overflow = 'visible';
+  if (hasWindowScroll(element)) style.overflow = 'visible';
   // With no background on <html>, browsers paint that of <body> on the window. There it stays, also when <body> is hidden.
   const { backgroundColor, backgroundImage } = getComputedStyle(document.documentElement);
-  if (backgroundColor === 'rgba(0, 0, 0, 0)' && backgroundImage === 'none') style.background = 'none';
+  if (element === document.body && backgroundColor === 'rgba(0, 0, 0, 0)' && backgroundImage === 'none') style.background = 'none';
 
-  const { left, top } = body.getBoundingClientRect();
+  const { left, top } = element.getBoundingClientRect();
   const width = window.innerWidth;
   // A little higher than the window, so that `slice` drops it out of view. Or it would be left standing on the bottom.
   const height = window.innerHeight + 2;
   return {
     style, anchor: { x: left, y: top }, left: 0, top: 0, width, height, copyWidth: width, copyHeight: height,
-    outline: undefined, isEmpty: !body.getClientRects().length || !width || !window.innerHeight,
+    outline: undefined, isEmpty: !element.getClientRects().length || !width || !window.innerHeight,
   };
 };
 
@@ -126,7 +128,7 @@ const measurePage = (body: HTMLElement, style: Partial<CSSStyleDeclaration>) => 
  *
  * `anchor` is a point of the element that stays where it is when its box changes.
  */
-const measure = (element: Target) => {
+const measure = (element: Target, inWindow = element === document.body) => {
   const own = getComputedStyle(element);
   const [offsetWidth, offsetHeight] = layoutSize(element);
   const rect = element.getBoundingClientRect();
@@ -151,7 +153,7 @@ const measure = (element: Target) => {
   // Margins never stick out of a float, and nothing else in it changes.
   if (keepsMarginsInside(element, own)) style.cssFloat = 'left';
 
-  if (element === document.body) return measurePage(element, style);
+  if (inWindow) return measureInWindow(element, style);
 
   if (!isTurned(matrix)) {
     const [x, y, z] = [matrix.m11, matrix.m22, matrix.m33].map((value) => (value < 0 ? -1 : 1));
@@ -558,16 +560,89 @@ const draw = async (svg: string, width: number, height: number) => {
   return canvas;
 };
 
+/** Takes a high-fidelity picture of an element, without what is open in it, on a canvas with `dpr` pixels per CSS pixel. */
+const takePicture = async (element: Target, picture: ReturnType<typeof measure>, dpr: number) => {
+  const caught: Element[] = [];
+  const skipped = new Set<Node>();
+  const keepSvgs = keepParts(element);
+  // For when the copy is finished: html-to-image writes the styles last.
+  const margins: Array<[copy: HTMLElement, margins: number[]]> = [];
+  const moved: Array<[copy: HTMLElement, place: Partial<CSSStyleDeclaration>]> = [];
+  const limit = new AbortController();
+  const images = createImages(limit.signal);
+  // The copy that each video and canvas goes in.
+  const places = new Map<Node, Element>();
+  const beforeCopy = (node: Node) => {
+    // Chrome doesn't show it, and doesn't tell. Nothing runs scripts in a picture, so there it would be text.
+    if ((node as Element).localName === 'noscript') return false;
+    // Not in an iframe: what is open there can't get out of it.
+    if (node !== element && node instanceof Element && isOnTop(node)) return false;
+    const place = placeOf(node, element, picture);
+    const keepPlace = (copy: Element) => void (place && moved.push([copy as HTMLElement, place]));
+    if (isMedia(node)) {
+      const image = toImage(node, images);
+      keepPlace(image);
+      // Everything before it is in there already.
+      places.get(node)?.append(image);
+      return false;
+    }
+    const inside = mediaIn(node as Element);
+    if (inside.length) onCopy(copiedFrom(node as Element), caught, (copy) => inside.forEach((one) => places.set(one, copy)));
+    marginsIn(node).forEach(([box, found]) => onCopy(box, caught, (copy) => void margins.push([copy as HTMLElement, found])));
+    keepScroll(node, caught, skipped);
+    keepSvgs(node, caught);
+    if (hasChoice(node)) onCopy(node, caught, (copy) => keepChoice(node, copy));
+    // Last, so it gets the copy that is really used.
+    if (place) onCopy(copiedFrom(node as Element), caught, keepPlace);
+    return !skipped.has(node);
+  };
+  // When the element itself is a video or a canvas, its image is what gets copied.
+  const media = isMedia(element) && element;
+  const source = media ? toImage(media, images) : element;
+  if (!media) beforeCopy(element);
+  // Last as well.
+  let copy!: HTMLElement;
+  onCopy(copiedFrom(source), caught, (made) => void (copy = made as HTMLElement));
+  const svg = await toSvg(source as HTMLElement, {
+    // Called for everything inside the element, right before it is copied.
+    filter: beforeCopy,
+    width: picture.copyWidth,
+    height: picture.copyHeight,
+    style: picture.style,
+    // Not to pass any fonts: html-to-image looks here when the copy is finished, right before it would
+    // read the images in it. So that is when we do that.
+    get fontEmbedCSS() {
+      margins.splice(0).forEach(([copy, found]) => setMargins(copy, found));
+      moved.forEach(([{ style }, place]) => Object.assign(style, place));
+      // An image that isn't on the page has no styles, so its copy has none either.
+      if (media) setStyles(copy, media);
+      if (losesCorners()) keepCorners(copy);
+      readImages(copy, images);
+      startLimit(limit);
+      return undefined;
+    },
+    // It still reads fonts. It remembers those by address, and would leave out the part after `?`.
+    includeQueryParams: true,
+    fetchRequestInit: { signal: limit.signal },
+    get imagePlaceholder() {
+      // It would remember what came too late as blank. Then it just leaves out that font.
+      if (limit.signal.aborted) throw limit.signal;
+      return BLANK_IMAGE;
+    },
+  }).finally(() => caught.forEach((node) => Reflect.deleteProperty(node, 'cloneNode')));
+  const withImages = await images.putIn(svg);
+  return draw(holdInPlace(withImages), picture.width * dpr, picture.height * dpr);
+};
+
 /**
  * True when the element is in the browser's top layer: inside an open modal dialog,
  * popover or fullscreen element, or one itself. Those are above any z-index.
  * False when the browser has no popovers, as the canvas can't get up there then.
  */
 const isInTopLayer = (element: Target, home: Element) => {
-  if (!window.CSS?.supports?.('selector(:popover-open)')) return false;
   // Stops where the canvas goes: if that is fullscreen, it holds the canvas already.
   for (let node: Element | null = element; node && node !== home; node = parentOf(node)) {
-    if (node.matches(':modal, :popover-open, :fullscreen')) return true;
+    if (isOnTop(node)) return true;
   }
   return false;
 };
@@ -650,6 +725,7 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
   let canvas: HTMLCanvasElement | null = null;
   let isReset = false; // the element is back to normal, by reset() or a failed capture
   let isFinished = false;
+  let showParts = () => {};
   let fadeTimer: ReturnType<typeof setTimeout> | undefined;
   let resolveGone!: () => void;
   let rejectGone!: (e: unknown) => void;
@@ -728,6 +804,7 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
     element.style.pointerEvents = prevPointerEvents;
     if (isSvg) element.style.visibility = prevVisibility;
     else element.inert = prevInert;
+    showParts();
   };
 
   const reset = () => {
@@ -772,6 +849,9 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
     return handle;
   }
 
+  // Something open in the element can also have an effect of its own. That hides it already, and shows it again.
+  const isPart = (node: Element) => !(RUN in node);
+
   // Accessibility: if the user opted out of motion, skip the animation. A short
   // opacity fade (no movement) makes it read as intentional rather than broken.
   // We still report completion so app state stays consistent.
@@ -779,6 +859,7 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
     const fade = `opacity ${REDUCED_MOTION_FADE_MS}ms ease`;
     // `visibility` jumps at the end of its time, so the fade can be seen.
     hideElement(isSvg ? `${fade}, visibility ${REDUCED_MOTION_FADE_MS}ms` : fade);
+    showParts = hideParts(openIn(element).filter(isPart), REDUCED_MOTION_FADE_MS);
     fadeTimer = setTimeout(() => {
       if (!isReset) finish();
     }, REDUCED_MOTION_FADE_MS);
@@ -787,86 +868,26 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
 
   (async () => {
     try {
-      // 1. Capture: take a high-fidelity picture of the element.
+      // 1. Capture: take a picture of the element.
       const dpr = window.devicePixelRatio || 1;
       const picture = measure(element);
-      if (picture.isEmpty) return finishWithoutEffect();
+      // Only what is open now. What the page opens later is new, and stays.
+      const open = openIn(element).map((part) => ({ part, picture: measure(part, true) }));
+      if (picture.isEmpty && !open.length) return finishWithoutEffect();
       // After reset() and another effect right away, two copies at once would get in each other's way.
       await undefined;
       if (isReset) return;
-      const caught: Element[] = [];
-      const skipped = new Set<Node>();
-      const keepSvgs = keepParts(element);
-      // For when the copy is finished: html-to-image writes the styles last.
-      const margins: Array<[copy: HTMLElement, margins: number[]]> = [];
-      const moved: Array<[copy: HTMLElement, place: Partial<CSSStyleDeclaration>]> = [];
-      const limit = new AbortController();
-      const images = createImages(limit.signal);
-      // The copy that each video and canvas goes in.
-      const places = new Map<Node, Element>();
-      const beforeCopy = (node: Node) => {
-        // Chrome doesn't show it, and doesn't tell. Nothing runs scripts in a picture, so there it would be text.
-        if ((node as Element).localName === 'noscript') return false;
-        const place = placeOf(node, element, picture);
-        const keepPlace = (copy: Element) => void (place && moved.push([copy as HTMLElement, place]));
-        if (isMedia(node)) {
-          const image = toImage(node, images);
-          keepPlace(image);
-          // Everything before it is in there already.
-          places.get(node)?.append(image);
-          return false;
-        }
-        const inside = mediaIn(node as Element);
-        if (inside.length) onCopy(copiedFrom(node as Element), caught, (copy) => inside.forEach((one) => places.set(one, copy)));
-        marginsIn(node).forEach(([box, found]) => onCopy(box, caught, (copy) => void margins.push([copy as HTMLElement, found])));
-        keepScroll(node, caught, skipped);
-        keepSvgs(node, caught);
-        if (hasChoice(node)) onCopy(node, caught, (copy) => keepChoice(node, copy));
-        // Last, so it gets the copy that is really used.
-        if (place) onCopy(copiedFrom(node as Element), caught, keepPlace);
-        return !skipped.has(node);
-      };
-      // When the element itself is a video or a canvas, its image is what gets copied.
-      const media = isMedia(element) && element;
-      const source = media ? toImage(media, images) : element;
-      if (!media) beforeCopy(element);
-      // Last as well.
-      let copy!: HTMLElement;
-      onCopy(copiedFrom(source), caught, (made) => void (copy = made as HTMLElement));
-      const svg = await toSvg(source as HTMLElement, {
-        // Called for everything inside the element, right before it is copied.
-        filter: beforeCopy,
-        width: picture.copyWidth,
-        height: picture.copyHeight,
-        style: picture.style,
-        // Not to pass any fonts: html-to-image looks here when the copy is finished, right before it would
-        // read the images in it. So that is when we do that.
-        get fontEmbedCSS() {
-          margins.splice(0).forEach(([copy, found]) => setMargins(copy, found));
-          moved.forEach(([{ style }, place]) => Object.assign(style, place));
-          // An image that isn't on the page has no styles, so its copy has none either.
-          if (media) setStyles(copy, media);
-          if (losesCorners()) keepCorners(copy);
-          readImages(copy, images);
-          startLimit(limit);
-          return undefined;
-        },
-        // It still reads fonts. It remembers those by address, and would leave out the part after `?`.
-        includeQueryParams: true,
-        fetchRequestInit: { signal: limit.signal },
-        get imagePlaceholder() {
-          // It would remember what came too late as blank. Then it just leaves out that font.
-          if (limit.signal.aborted) throw limit.signal;
-          return BLANK_IMAGE;
-        },
-      }).finally(() => caught.forEach((node) => Reflect.deleteProperty(node, 'cloneNode')));
-      const withImages = await images.putIn(svg);
-      const sourceCanvas = await draw(holdInPlace(withImages), picture.width * dpr, picture.height * dpr);
+      const [elementCanvas, ...canvases] = await Promise.all([
+        picture.isEmpty ? undefined : takePicture(element, picture, dpr),
+        ...open.map(({ part, picture }) => takePicture(part, picture, dpr)),
+      ]);
       if (isReset) return;
 
       // 2. The swap: hide the real element but keep it in the layout.
       const now = measure(element);
-      if (now.isEmpty) return finishWithoutEffect();
+      const parts = open
+        .map((one, index) => ({ ...one, canvas: canvases[index]! }))
+        .filter(({ part }) => isOnTop(part) && isPart(part));
       let { left, top, width, height, outline } = now;
       if (picture.outline || outline || isPage) {
         // It can still be turning. Then the box around it changes, but its middle doesn't.
@@ -874,6 +895,12 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
         left = picture.left + now.anchor.x - picture.anchor.x;
         top = picture.top + now.anchor.y - picture.anchor.y;
       }
+      let shown: Picture | undefined;
+      if (elementCanvas && !now.isEmpty) {
+        shown = { sourceCanvas: elementCanvas, startX: left, startY: top, width, height, outlines: outline && [outline] };
+      }
+      if (parts.length) shown = addOpenParts(shown, parts, dpr, MAX_CANVAS_SIDE);
+      if (!shown) return finishWithoutEffect();
       const canvasWidth = window.innerWidth;
       const canvasHeight = window.innerHeight;
 
@@ -882,7 +909,7 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
       canvas.dataset.domolition = effect.name;
       // Next to a hidden <body>, or it would be hidden too.
       const home = isPage ? document.documentElement : document.body;
-      const inTopLayer = isInTopLayer(element, home);
+      const inTopLayer = parts.length > 0 || isInTopLayer(element, home);
       Object.assign(canvas.style, {
         // Popovers come with a border, padding, a background and more, which would move the picture.
         ...(inTopLayer && { all: 'initial' }),
@@ -905,22 +932,18 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
       home.appendChild(canvas);
       if (inTopLayer) showInTopLayer(canvas);
       hideElement();
+      showParts = hideParts(parts.map(({ part }) => part));
 
       // 3. Simulation: hand the bitmap to the chosen engine.
       const create = effect.create as (options: ShatterOptions) => ShatterEngineInstance;
       engine = create({
-        width,
-        height,
+        ...shown,
         shardCount,
         rows,
         cols,
-        sourceCanvas,
         ctx,
-        startX: left,
-        startY: top,
         canvasWidth,
         canvasHeight,
-        outline,
         onGone: resolveGone,
         onComplete: (settled) => {
           if (isReset) return;
