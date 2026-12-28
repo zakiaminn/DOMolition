@@ -41,7 +41,7 @@ These tests use `dist/` as well, so build first. Every pull request runs all of 
 
 ## Where things are
 
-| Folder | What's in it |
+| Where | What's in it |
 | :--- | :--- |
 | `src/shatter.ts` | Takes the picture, hides the element and starts the effect |
 | `src/engines/` | The seven effects, one file each |
