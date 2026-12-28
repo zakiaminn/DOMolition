@@ -16,14 +16,19 @@ concurrency:
 
 jobs:
   test:
-    name: ${{ matrix.browser }}
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       # One browser failing shouldn't hide how the others did.
       fail-fast: false
       matrix:
-        browser: [chromium, firefox, webkit]
+        include:
+          - { name: chromium, browser: chromium, shard: 1/1 }
+          - { name: firefox, browser: firefox, shard: 1/1 }
+          # WebKit takes about twice as long as the others, so two jobs each run half of its tests.
+          - { name: webkit 1/2, browser: webkit, shard: 1/2 }
+          - { name: webkit 2/2, browser: webkit, shard: 2/2 }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -34,7 +39,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npx playwright install --with-deps ${{ matrix.browser }}
-      - run: npx playwright test --project=${{ matrix.browser }}
+      - run: npx playwright test --project=${{ matrix.browser }} --shard=${{ matrix.shard }}
 
   package:
     name: package
