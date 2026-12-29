@@ -83,16 +83,18 @@ const kinds = [
 
 /** Destroys them all, each in a box of its own, and checks that nothing on the page changes. */
 const expectAllWhole = async (page: Page, render: (html: string) => Promise<unknown>, elements: string[]) => {
-  await render(elements.map((html, index) => {
-    const [x, y] = [5 + 180 * (index % 7), 5 + 130 * Math.floor(index / 7)];
-    return `<div style="position: absolute; left: ${x}px; top: ${y}px; width: 150px; height: 100px">${html}</div>`;
-  }).join(''));
+  const boxes = elements.map((_, index) => ({ x: 180 * (index % 7), y: 130 * Math.floor(index / 7), width: 180, height: 130 }));
+  // Turned elements stick out at the top.
+  await render(elements.map((html, index) =>
+    `<div style="position: absolute; left: ${boxes[index].x + 5}px; top: ${boxes[index].y + 25}px; width: 150px; height: 100px">${html}</div>`).join(''));
   await freezeWithoutCracks(page);
-  const before = await page.screenshot();
+  const look = () => Promise.all(boxes.map((clip) => page.screenshot({ clip })));
+  const before = await look();
   await page.locator('.target').evaluateAll((elements) => elements.forEach((element) => void window.DOMolition.shatter(element as HTMLElement)));
   // A canvas is added and painted in one go.
   await expect(page.locator('canvas[data-domolition]')).toHaveCount(elements.length);
-  expect(await differentPixels(page, before, await page.screenshot())).toBe(0);
+  const after = await look();
+  for (const [index, html] of elements.entries()) expect.soft(await differentPixels(page, before[index], after[index]), html).toBe(0);
 };
 
 test('an element with a minimum or maximum size is whole in the picture', async ({ render, page }) => {
