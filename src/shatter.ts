@@ -667,6 +667,15 @@ const showInTopLayer = (canvas: HTMLCanvasElement) => {
   canvas.showPopover();
 };
 
+const TRANSITION = ['property', 'duration', 'timing-function', 'delay', 'behavior'].map((part) => `transition-${part}`);
+
+/** The inline styles that hiding an element changes. A `transition` that isn't all there only has some of its parts. */
+const keepStyles = ({ style }: Target, isSvg: boolean) =>
+  ['opacity', 'pointer-events', ...(isSvg ? ['visibility'] : []), ...(style.transition ? ['transition'] : TRANSITION)].map(
+    (name) => [name, style.getPropertyValue(name), style.getPropertyPriority(name)] as const
+  );
+const putBack = ({ style }: Target, styles: ReturnType<typeof keepStyles>) => styles.forEach((one) => style.setProperty(...one));
+
 /**
  * Where an element that has been shattered and not put back yet keeps its run. Calling it adds
  * another `onComplete` to that run and returns its handle.
@@ -717,13 +726,11 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
   if (join) return join(onComplete);
 
   // Remember the inline styles and `inert` so reset() restores them exactly.
-  const prevOpacity = element.style.opacity;
-  const prevPointerEvents = element.style.pointerEvents;
-  const prevTransition = element.style.transition;
   const isSvg = element instanceof SVGElement;
   const isPage = element === document.body;
   const prevInert = !isSvg && element.inert;
-  const prevVisibility = element.style.visibility;
+  const prevStyles = keepStyles(element, isSvg);
+  const hadStyle = element.hasAttribute('style');
 
   let engine: ShatterEngineInstance | null = null;
   let canvas: HTMLCanvasElement | null = null;
@@ -748,11 +755,13 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
   // At once, unless asked otherwise: the element's own transition would fade it out under the pieces.
   const hideElement = (transition = 'none') => {
     isHidden = true;
-    element.style.transition = transition;
-    element.style.opacity = '0';
-    element.style.pointerEvents = 'none';
+    // Wins from animations, and from `!important` in a style sheet.
+    const set = (name: string, value: string) => element.style.setProperty(name, value, 'important');
+    set('transition', transition);
+    set('opacity', '0');
+    set('pointer-events', 'none');
     // Can't be seen, so it shouldn't be focused or read out either. Only HTML has `inert`.
-    if (isSvg) element.style.visibility = 'hidden';
+    if (isSvg) set('visibility', 'hidden');
     else element.inert = true;
   };
 
@@ -805,11 +814,10 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
     delete marked[RUN];
     clearTimeout(fadeTimer);
     removeCanvas();
-    element.style.transition = prevTransition;
-    element.style.opacity = prevOpacity;
-    element.style.pointerEvents = prevPointerEvents;
-    if (isSvg) element.style.visibility = prevVisibility;
-    else element.inert = prevInert;
+    putBack(element, prevStyles);
+    // Browsers only write an attribute when it is read, and can't take it off before that.
+    if (!hadStyle && !element.getAttribute('style')) element.removeAttribute('style');
+    if (!isSvg) element.inert = prevInert;
     showParts();
     if (isHidden) markReturning(element);
   };
