@@ -706,6 +706,11 @@ const keepStyles = ({ style }: Target, isSvg: boolean) =>
   );
 const putBack = ({ style }: Target, styles: ReturnType<typeof keepStyles>) => styles.forEach((one) => style.setProperty(...one));
 
+/** Gives an element inline styles that win from its animations, and from `!important` in a style sheet. */
+const setImportant = ({ style }: Target, styles: Record<string, string>) => {
+  for (const name in styles) style.setProperty(name, styles[name], 'important');
+};
+
 /** True when an animation of the page holds what a fade out changes. Then no transition starts, or one that never ends. */
 const isFadedByPage = (element: Element) =>
   // Older browsers can't tell.
@@ -795,14 +800,9 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
   // At once, unless asked otherwise: the element's own transition would fade it out under the pieces.
   const hideElement = (transition = 'none') => {
     isHidden = true;
-    // Wins from animations, and from `!important` in a style sheet.
-    const set = (name: string, value: string) => element.style.setProperty(name, value, 'important');
-    set('transition', transition);
-    set('opacity', '0');
-    set('pointer-events', 'none');
     // Can't be seen, so it shouldn't be focused or read out either. Only HTML has `inert`.
-    if (isSvg) set('visibility', 'hidden');
-    else element.inert = true;
+    setImportant(element, { transition, opacity: '0', 'pointer-events': 'none', ...(isSvg && { visibility: 'hidden' }) });
+    if (!isSvg) element.inert = true;
   };
 
   const removeCanvas = () => {
@@ -974,20 +974,33 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
       const home = isPage ? document.documentElement : document.body;
       const inTopLayer = parts.length > 0 || isInTopLayer(element, home);
       Object.assign(canvas.style, {
-        // Popovers come with a border, padding, a background and more, which would move the picture.
+        // Popovers come with a background and more.
         ...(inTopLayer && { all: 'initial' }),
-        position: 'fixed',
-        top: '0',
-        left: '0',
-        width: '100vw',
-        height: `${window.innerHeight}px`,
         pointerEvents: 'none',
         zIndex: String(zIndex),
         // Or a zoomed page would zoom the picture once more.
         zoom: String(1 / zoomOf(home)),
       });
+      // Rules of the page for all its canvases, or for everything on it, can't move the picture or change its size.
+      setImportant(canvas, {
+        position: 'fixed',
+        top: '0',
+        left: '0',
+        width: '100vw',
+        height: `${window.innerHeight}px`,
+        'min-width': '0',
+        'min-height': '0',
+        'max-width': 'none',
+        'max-height': 'none',
+        margin: '0',
+        border: '0',
+        padding: '0',
+        transform: 'none',
+        // Or it would slide to its place.
+        'transition-property': 'opacity',
+      });
       // Not `100vh`: on phones that is the height without the address bar. Older browsers skip this.
-      canvas.style.height = canvas.style.top = '100dvh';
+      setImportant(canvas, { top: '100dvh', height: '100dvh' });
       home.appendChild(canvas);
       if (inTopLayer) showInTopLayer(canvas);
       const place = canvas.getBoundingClientRect();
@@ -996,7 +1009,7 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
       canvas.height = Math.round(place.height * dpr);
       const canvasWidth = canvas.width / dpr;
       const canvasHeight = canvas.height / dpr;
-      Object.assign(canvas.style, {
+      setImportant(canvas, {
         // The size it really has, or it would be stretched.
         width: `${canvasWidth}px`,
         height: `${canvasHeight}px`,
