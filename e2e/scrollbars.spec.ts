@@ -1,4 +1,4 @@
-import { differentPixels, expect, freezeWithoutCracks, shatter, test } from './helpers';
+import { differentPixels, expect, expectSameLook, freezeWithoutCracks, shatter, test } from './helpers';
 
 // Playwright hides Chromium's scrollbars. On most computers with a mouse they do show, and take up room.
 test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
@@ -29,3 +29,11 @@ for (const [name, html] of [
     });
   }
 }
+
+// Many sites have this rule for everything that looks like an image.
+test('the effect isn\'t squeezed next to a scrollbar by canvas { max-width: 100% }', async ({ render, page }) => {
+  const target = await render(`<style>canvas { max-width: 100% }</style>
+    <div id="target" style="width: 600px; height: 120px; background: repeating-linear-gradient(90deg, teal 0 4px, orange 4px 8px)"></div>
+    <div style="height: 3000px"></div>`);
+  await expectSameLook(page, target);
+});
