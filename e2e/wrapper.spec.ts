@@ -309,3 +309,25 @@ test('a wrapper with a maximum size of its own is whole in the picture', async (
   await expect(canvas(page)).toHaveCount(1);
   expect(await differentPixels(page, before, await page.screenshot())).toBe(0);
 });
+
+test("a wrapper that is animated or important goes too, also when it gets another opacity while it is broken", async ({ page }) => {
+  await page.addStyleTag({ content: '@keyframes in { from { opacity: 0.6 } } canvas[data-domolition] { opacity: 0 !important } .important { opacity: 1 !important }' });
+  const wrapper = page.locator('div', { has: page.locator('> #target') });
+  for (const options of [{ style: { animation: 'in 1ms both' } }, { style: { animation: 'in 1s infinite' } }, { className: 'important' }] satisfies AppOptions[]) {
+    const name = JSON.stringify(options);
+    await renderApp(page, options);
+    const before = await wrapper.getAttribute('style');
+    await trigger(page);
+    await expect(canvas(page)).toHaveCount(1);
+    const nothing = await page.screenshot({ clip: { x: 400, y: 0, width: 200, height: 120 } });
+    const seen = async () => differentPixels(page, nothing, await page.screenshot({ clip: { x: 0, y: 0, width: 200, height: 120 } }));
+    expect.soft(await seen(), `${name}, during the effect`).toBe(0);
+    await renderApp(page, { ...options, style: { ...options.style, opacity: 0.7, color: 'red' } });
+    await expect(wrapper).toHaveCSS('color', 'rgb(255, 0, 0)');
+    expect.soft(await seen(), `${name}, with other styles`).toBe(0);
+    await page.evaluate(() => window.app.reset());
+    await expect.soft(wrapper, `${name}, after reset()`).toHaveAttribute('style', /opacity: 0\.7;/);
+    await renderApp(page, options);
+    await expect.soft(wrapper, `${name}, with its first styles again`).toHaveAttribute('style', before!);
+  }
+});
