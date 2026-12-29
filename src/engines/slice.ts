@@ -49,6 +49,9 @@ const splitPolygon = (poly: Point[], p: Point, d: Point) => {
   return { a, b, hits };
 };
 
+/** How long a shape is, from corner to corner. */
+const lengthOf = (poly: Point[]) => Math.max(...poly.flatMap((p) => poly.map((q) => Math.hypot(p.x - q.x, p.y - q.y))));
+
 /**
  * One clean katana stroke. A blade of light crosses the element, the two halves
  * hang for a beat and slide apart along the cut, then drop.
@@ -72,19 +75,6 @@ export const createSliceEngine = ({
   engine.gravity.y = 0;
   const room = canvasHeight - (startY + height);
   const turn = clamp(room / (width * TURN_ROOM), LEAST_TURN, 1);
-  // The halves only land on a floor if that leaves them clearly apart: with more room below than the element
-  // is high, or with room to slide apart sideways along a cut that is on the screen.
-  const beside = Math.min(startX, canvasWidth - startX - width);
-  const canPart = room > height || (beside > width * SIDE_ROOM && startY > -height / 4);
-  // The others drop out of view, and so does an element that reaches below the screen. A floor would throw
-  // that up, and between walls it could get stuck. Less than a pixel is only touching.
-  const hasFloor = room > -1 && canPart;
-  if (hasFloor) {
-    addBounds(engine, canvasWidth, canvasHeight);
-    // The same goes for a side it sticks out of: that wall would push it away.
-    const across = { min: { x: startX + 1, y: 0 }, max: { x: startX + width - 1, y: 0 } };
-    Matter.Composite.remove(engine.world, Matter.Query.region(engine.world.bodies, across));
-  }
 
   // A diagonal-ish cut through somewhere near the middle.
   const angle = ((12 + Math.random() * 20) * Math.PI) / 180 * (Math.random() < 0.5 ? -1 : 1);
@@ -99,6 +89,23 @@ export const createSliceEngine = ({
     y: corner.y + (next.y - corner.y) * across + (last.y - corner.y) * downwards,
   };
   const { a, b, hits } = splitPolygon(outline, through, dir);
+
+  // Falling halves turn, and a half that is longer than the window is wide can get stuck between the walls.
+  // Not if the element sticks out at a side: there is no wall there.
+  const beside = Math.min(startX, canvasWidth - startX - width);
+  const canFall = beside < -1 || Math.max(lengthOf(a), lengthOf(b)) < canvasWidth;
+  // They also have to end up clearly apart: with more room below than the element is high, or with room to slide
+  // apart sideways along a cut that is on the screen.
+  const canPart = room > height || (beside > width * SIDE_ROOM && startY > -height / 4);
+  // The others drop out of view, and so does an element that reaches below the screen. A floor would throw
+  // that up, and between walls it could get stuck. Less than a pixel is only touching.
+  const hasFloor = room > -1 && canFall && canPart;
+  if (hasFloor) {
+    addBounds(engine, canvasWidth, canvasHeight);
+    // The same goes for a side it sticks out of: that wall would push it away.
+    const across = { min: { x: startX + 1, y: 0 }, max: { x: startX + width - 1, y: 0 } };
+    Matter.Composite.remove(engine.world, Matter.Query.region(engine.world.bodies, across));
+  }
 
   // Sweep the blade left to right.
   const [h0, h1] = hits[0].x <= hits[1].x ? [hits[0], hits[1]] : [hits[1], hits[0]];
