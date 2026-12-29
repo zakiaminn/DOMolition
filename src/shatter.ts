@@ -11,6 +11,7 @@ import {
   hasWindowScroll, isOnTop, isTurned, layoutSize, parentOf, placeOf, toWindow, transformOnScreen, zoomOf, type Target,
 } from './places';
 import { isReturning, looksOf, markReturning } from './returning';
+import { createTextStyles, exactSize, layoutZoom } from './text';
 
 export type { Target };
 
@@ -112,6 +113,8 @@ const measureInWindow = (element: Element, style: Partial<CSSStyleDeclaration>) 
   const height = window.innerHeight + 2;
   return {
     style, anchor: { x: left, y: top }, left: 0, top: 0, width, height, copyWidth: width, copyHeight: height,
+    // The transform has it already.
+    zoom: 1,
     outline: undefined, isEmpty: !element.getClientRects().length || !width || !window.innerHeight,
   };
 };
@@ -142,9 +145,9 @@ const measure = (element: Target, inWindow = element === document.body) => {
     width: own.width,
     height: own.height,
     // Its own limits are in that already, and percentages in them would count from the picture.
-    minWidth: '0',
+    // Only a table cell needs them, or it gets as wide as what is in it, or as the picture.
+    minWidth: own.display === 'table-cell' ? own.width : '0',
     minHeight: '0',
-    // Only a table cell needs one, or it gets as wide as what is in it.
     maxWidth: own.display === 'table-cell' ? own.width : 'none',
     maxHeight: 'none',
   };
@@ -163,11 +166,20 @@ const measure = (element: Target, inWindow = element === document.body) => {
       style.transform = new DOMMatrix().scale(x, y, z).toString();
       style.transformOrigin = 'center';
     }
-    const width = offsetWidth * ratio(rect.width, offsetWidth);
-    const height = offsetHeight * ratio(rect.height, offsetHeight);
+    const zoom = zoomOf(element);
+    // Zoomed, a whole number of its own pixels isn't one on screen.
+    const [ownWidth, copyHeight] =
+      zoom === 1 ? [offsetWidth, offsetHeight] : [rect.width / Math.abs(matrix.m11) / zoom, rect.height / Math.abs(matrix.m22) / zoom];
+    // Text in a line has no width of its own. In whole pixels, the picture could be too narrow for it. That goes for a
+    // part of a table too, and shared borders stick out by half. The room is whole pixels, or the picture gets blurred.
+    const isPart = own.display.startsWith('table-');
+    const border = isPart && own.borderCollapse === 'collapse' ? Math.ceil(parseFloat(own.borderLeftWidth) / 2) : 0;
+    const copyWidth = ownWidth + (isPart || (own.display === 'inline' && !element.clientWidth) ? 1 + border : 0);
+    const width = copyWidth * ratio(rect.width, ownWidth);
+    const height = copyHeight * ratio(rect.height, copyHeight);
     return {
-      style, anchor, left: rect.left, top: rect.top, width, height, copyWidth: offsetWidth, copyHeight: offsetHeight,
-      outline: undefined, isEmpty: width < 1 || height < 1,
+      style, anchor, left: rect.left, top: rect.top, width, height, copyWidth, copyHeight,
+      zoom, outline: undefined, isEmpty: width < 1 || height < 1,
     };
   }
 
@@ -178,9 +190,10 @@ const measure = (element: Target, inWindow = element === document.body) => {
   const height = Math.ceil(rect.bottom) - top;
 
   // Where the corners go, seen from the middle of the element.
+  const zoom = zoomOf(element);
   const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => {
     const corner = matrix.transformPoint({ x: (x * offsetWidth) / 2, y: (y * offsetHeight) / 2 });
-    return [corner.x / corner.w, corner.y / corner.w];
+    return [(corner.x / corner.w) * zoom, (corner.y / corner.w) * zoom];
   });
   const [x, y] = ([[rect.left - left, rect.width], [rect.top - top, rect.height]] as const).map(([start, size], axis) => {
     const places = corners.map((corner) => corner[axis]);
@@ -190,7 +203,7 @@ const measure = (element: Target, inWindow = element === document.body) => {
   });
   const outline = corners.map((corner) => ({ x: x.start + corner[0] * x.scale, y: y.start + corner[1] * y.scale }));
   // The percentages are of the copy's exact size.
-  style.transform = `translate(${x.start}px, ${y.start}px) scale(${x.scale}, ${y.scale}) ${matrix} translate(-50%, -50%)`;
+  style.transform = `translate(${x.start / zoom}px, ${y.start / zoom}px) scale(${x.scale}, ${y.scale}) ${matrix} translate(-50%, -50%)`;
   style.transformOrigin = '0 0';
   style.transformBox = 'border-box';
   // No line of text to stand on. Browsers make a block of a float, or a table, or whatever is closest.
@@ -199,8 +212,8 @@ const measure = (element: Target, inWindow = element === document.body) => {
   // Without this, a shadow would be cut off by the edges of the picture.
   if (own.clipPath === 'none') style.clipPath = 'inset(0)';
   return {
-    style, anchor, left, top, width, height, copyWidth: width, copyHeight: height,
-    outline, isEmpty: Math.min(offsetWidth, offsetHeight, rect.width, rect.height) < 1,
+    style, anchor, left, top, width, height, copyWidth: width / zoom, copyHeight: height / zoom,
+    zoom, outline, isEmpty: Math.min(offsetWidth, offsetHeight, rect.width, rect.height) < 1,
   };
 };
 
@@ -541,6 +554,10 @@ const keepCorners = (copy: Element) => {
 const holdInPlace = (svg: string) =>
   putFirst(svg, '<div xmlns="http://www.w3.org/1999/xhtml" style="all:initial;display:block;margin:1e6px 0 -1e6px"></div>');
 
+/** A part of a table gets a table around it in the picture. In that one, its cells have to share their borders too. */
+const shareBorders = (svg: string, element: Element) =>
+  svg.replace('foreignObject', `$&${encodeURIComponent(` style="border-collapse:${getComputedStyle(element).borderCollapse}"`)}`);
+
 /** The longest side a canvas can have in every browser, in device pixels. */
 const MAX_CANVAS_SIDE = 16384;
 
@@ -574,6 +591,9 @@ const takePicture = async (element: Target, picture: ReturnType<typeof measure>,
   const images = createImages(limit.signal);
   // The copy that each video and canvas goes in.
   const places = new Map<Node, Element>();
+  const zoom = picture.zoom * layoutZoom(element);
+  const textStyles = createTextStyles(zoom);
+  const sizes = (['width', 'height', 'minWidth', 'maxWidth'] as const).map((name) => [name, exactSize(picture.style[name]!, zoom)]);
   const beforeCopy = (node: Node) => {
     // Chrome doesn't show it, and doesn't tell. Nothing runs scripts in a picture, so there it would be text.
     if ((node as Element).localName === 'noscript') return false;
@@ -596,7 +616,11 @@ const takePicture = async (element: Target, picture: ReturnType<typeof measure>,
     keepScroll(node, caught, skipped);
     keepSvgs(node, caught);
     if (hasChoice(node)) onCopy(node, caught, (copy) => keepChoice(node, copy));
-    // Last, so it gets the copy that is really used.
+    // Last, so these get the copy that is really used.
+    if (node.nodeType === 1) {
+      const styles = textStyles(node as Element);
+      onCopy(copiedFrom(node as Element), caught, (copy) => void moved.push([copy as HTMLElement, styles]));
+    }
     if (place) onCopy(copiedFrom(node as Element), caught, keepPlace);
     return !skipped.has(node);
   };
@@ -610,9 +634,13 @@ const takePicture = async (element: Target, picture: ReturnType<typeof measure>,
   const svg = await toSvg(source as HTMLElement, {
     // Called for everything inside the element, right before it is copied.
     filter: beforeCopy,
-    width: picture.copyWidth,
-    height: picture.copyHeight,
-    style: picture.style,
+    width: picture.copyWidth * zoom,
+    height: picture.copyHeight * zoom,
+    style: {
+      ...picture.style,
+      ...Object.fromEntries(sizes),
+      zoom: String(zoom),
+    },
     // Not to pass any fonts: html-to-image looks here when the copy is finished, right before it would
     // read the images in it. So that is when we do that.
     get fontEmbedCSS() {
@@ -635,7 +663,7 @@ const takePicture = async (element: Target, picture: ReturnType<typeof measure>,
     },
   }).finally(() => caught.forEach((node) => Reflect.deleteProperty(node, 'cloneNode')));
   const withImages = await images.putIn(svg);
-  return draw(holdInPlace(withImages), picture.width * dpr, picture.height * dpr);
+  return draw(shareBorders(holdInPlace(withImages), element), picture.width * dpr, picture.height * dpr);
 };
 
 /**
