@@ -108,9 +108,10 @@ const measureInWindow = (element: Element, style: Partial<CSSStyleDeclaration>) 
   if (element === document.body && backgroundColor === 'rgba(0, 0, 0, 0)' && backgroundImage === 'none') style.background = 'none';
 
   const { left, top } = element.getBoundingClientRect();
-  const width = window.innerWidth;
   // A little higher than the window, so that `slice` drops it out of view. Or it would be left standing on the bottom.
-  const height = window.innerHeight + 2;
+  // And in whole pixels of the screen, or it would be stretched.
+  const dpr = window.devicePixelRatio || 1;
+  const [width, height] = [window.innerWidth, window.innerHeight + 2].map((size) => Math.ceil(size * dpr) / dpr);
   return {
     style, anchor: { x: left, y: top }, left: 0, top: 0, width, height, copyWidth: width, copyHeight: height,
     // The transform has it already.
@@ -569,8 +570,9 @@ const draw = async (svg: string, width: number, height: number) => {
   const nextFrame = new Promise(requestAnimationFrame);
   const fit = Math.min(1, MAX_CANVAS_SIDE / Math.max(width, height));
   const canvas = document.createElement('canvas');
-  canvas.width = width * fit;
-  canvas.height = height * fit;
+  // Browsers round these down. Without the bit extra, 1129 can become 1128, as computers count in fractions of two.
+  canvas.width = width * fit + 1e-6;
+  canvas.height = height * fit + 1e-6;
   const bitmap = await toBitmap(image, canvas.width, canvas.height);
   await nextFrame;
   // Moved into the canvas, not copied: for a whole page that would take a lot of memory.
