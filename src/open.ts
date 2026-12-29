@@ -17,8 +17,8 @@ interface OpenPart {
 }
 
 /** Gives an element other styles until this is cancelled. Its own stay as they are, and none of its transitions start. */
-const override = (element: Element, styles: Keyframe, duration = 0) =>
-  element.animate(styles as PropertyIndexedKeyframes, { duration, easing: 'ease', fill: 'forwards' });
+const override = (element: Element, styles: PropertyIndexedKeyframes, duration = 0) =>
+  element.animate(styles, { duration, easing: 'ease', fill: 'forwards' });
 
 /** True when the first of two open parts is in front of the second. */
 const isAbove = (one: Element, other: Element) => {
@@ -50,11 +50,23 @@ export const openIn = (element: Element) => {
   return open.sort((a, b) => Number(isAbove(a, b)) - Number(isAbove(b, a)));
 };
 
+/** Hides an element with an animation, at once or in this many milliseconds. */
+export const fadeOut = (element: Element, duration = 0) => {
+  const trial = override(element, { opacity: 0 });
+  // `!important` in a style sheet wins from an animation. Then a filter does the same.
+  const [name, end] = getComputedStyle(element).opacity === '0' ? ['opacity', '0'] : ['filter', 'opacity(0)'];
+  trial.cancel();
+  // Or the browser would throw away a finished animation of the page, as this one covers it.
+  element.getAnimations?.().forEach((animation) => animation.persist?.());
+  // Never in 0 ms: in Chrome, a fade of the page that is still running would stay on screen.
+  return override(element, { [name]: duration ? end : [end, end] }, duration || 1);
+};
+
 /** Hides open parts, at once or in this many milliseconds, and returns what brings them back. */
 export const hideParts = (parts: HTMLElement[], duration = 0) => {
   const undo = parts.map((part) => {
     const { inert } = part;
-    const hiding = override(part, { opacity: 0 }, duration);
+    const hiding = fadeOut(part, duration);
     // A modal dialog doesn't take this over from what is around it.
     part.inert = true;
     const bringBack = () => {
