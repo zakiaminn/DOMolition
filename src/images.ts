@@ -146,7 +146,7 @@ export const putFirst = (picture: string, html: string) =>
   picture.replace(/foreignObject.*?%3E/, (start) => start + encodeURIComponent(html));
 
 /** True in WebKit, so in Safari: the only one that knows this function. */
-const isWebKit = () => !!window.CSS?.supports?.('background-image', 'filter(url("a"), blur(1px))');
+export const isWebKit = () => !!window.CSS?.supports?.('background-image', 'filter(url("a"), blur(1px))');
 
 /**
  * Waits until the images in a loaded picture are loaded too. In Safari 18 they can still be on their way then.
