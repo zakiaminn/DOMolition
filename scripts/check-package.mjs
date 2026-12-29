@@ -64,7 +64,7 @@ try {
     ['grid', voronoi, 46],
     ['implode', voronoi, 46],
     ['collapse', voronoi, 47],
-    ['slice', voronoi, 47],
+    ['slice', voronoi, 48],
     ['glass', [], 54],
   ]) {
     for (const [entry, name] of [['domolition/effects', 'shatter'], ['domolition/effects/react', 'RageQuitWrapper']]) {
