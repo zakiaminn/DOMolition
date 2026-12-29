@@ -55,7 +55,8 @@ const around = [
   inside('display: flex; flex-direction: column; height: 100px', element('flex: 1; max-height: 70%; min-height: 20%')),
   inside('display: grid; grid-template: 100px / 140px', element('width: auto; height: auto; max-width: 80%; max-height: 80%')),
   inside('zoom: 1.5; width: 120px', element('max-width: 90%')),
-  inside('scale: 1.2; transform-origin: 0 0; width: 120px; height: 80px', element('max-width: 90%; max-height: 90%')),
+  // At 1.2 some edges are between two pixels. Firefox and WebKit draw those differently in a picture, also without limits.
+  inside('scale: 1.5; transform-origin: 0 0; width: 120px; height: 80px', element('max-width: 90%; max-height: 90%')),
   inside('rotate: 90deg; height: 100px', element('max-width: 90%; max-height: 90%')),
 ];
 
