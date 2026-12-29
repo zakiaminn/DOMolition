@@ -98,6 +98,8 @@ export const createTextStyles = (zoom: number) => {
     const own = getComputedStyle(node);
     const { fontSize, width, height, whiteSpace } = own;
     const styles: Partial<CSSStyleDeclaration> = { fontSize, width: exactSize(width, zoom), height: exactSize(height, zoom) };
+    // A row that stands alone in the picture gets a table of its own, and that would make its cells narrower.
+    if (own.display === 'table-cell') styles.minWidth = styles.width;
     if (isInline(own) ? onOneLine.has(node.parentElement) : isOneLine(node, own, range)) {
       onOneLine.add(node);
       if (whiteSpace === 'normal') styles.whiteSpace = 'nowrap';

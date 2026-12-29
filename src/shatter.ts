@@ -145,9 +145,9 @@ const measure = (element: Target, inWindow = element === document.body) => {
     width: own.width,
     height: own.height,
     // Its own limits are in that already, and percentages in them would count from the picture.
-    minWidth: '0',
+    // Only a table cell needs them, or it gets as wide as what is in it, or as the picture.
+    minWidth: own.display === 'table-cell' ? own.width : '0',
     minHeight: '0',
-    // Only a table cell needs one, or it gets as wide as what is in it.
     maxWidth: own.display === 'table-cell' ? own.width : 'none',
     maxHeight: 'none',
   };
@@ -170,8 +170,11 @@ const measure = (element: Target, inWindow = element === document.body) => {
     // Zoomed, a whole number of its own pixels isn't one on screen.
     const [ownWidth, copyHeight] =
       zoom === 1 ? [offsetWidth, offsetHeight] : [rect.width / Math.abs(matrix.m11) / zoom, rect.height / Math.abs(matrix.m22) / zoom];
-    // Text in a line has no width of its own. In whole pixels, the picture could be too narrow for it.
-    const copyWidth = ownWidth + (own.display === 'inline' && !element.clientWidth ? 1 : 0);
+    // Text in a line has no width of its own. In whole pixels, the picture could be too narrow for it. That goes for a
+    // part of a table too, and shared borders stick out by half. The room is whole pixels, or the picture gets blurred.
+    const isPart = own.display.startsWith('table-');
+    const border = isPart && own.borderCollapse === 'collapse' ? Math.ceil(parseFloat(own.borderLeftWidth) / 2) : 0;
+    const copyWidth = ownWidth + (isPart || (own.display === 'inline' && !element.clientWidth) ? 1 + border : 0);
     const width = copyWidth * ratio(rect.width, ownWidth);
     const height = copyHeight * ratio(rect.height, copyHeight);
     return {
@@ -551,6 +554,10 @@ const keepCorners = (copy: Element) => {
 const holdInPlace = (svg: string) =>
   putFirst(svg, '<div xmlns="http://www.w3.org/1999/xhtml" style="all:initial;display:block;margin:1e6px 0 -1e6px"></div>');
 
+/** A part of a table gets a table around it in the picture. In that one, its cells have to share their borders too. */
+const shareBorders = (svg: string, element: Element) =>
+  svg.replace('foreignObject', `$&${encodeURIComponent(` style="border-collapse:${getComputedStyle(element).borderCollapse}"`)}`);
+
 /** The longest side a canvas can have in every browser, in device pixels. */
 const MAX_CANVAS_SIDE = 16384;
 
@@ -586,7 +593,7 @@ const takePicture = async (element: Target, picture: ReturnType<typeof measure>,
   const places = new Map<Node, Element>();
   const zoom = picture.zoom * layoutZoom(element);
   const textStyles = createTextStyles(zoom);
-  const sizes = (['width', 'height', 'maxWidth'] as const).map((name) => [name, exactSize(picture.style[name]!, zoom)]);
+  const sizes = (['width', 'height', 'minWidth', 'maxWidth'] as const).map((name) => [name, exactSize(picture.style[name]!, zoom)]);
   const beforeCopy = (node: Node) => {
     // Chrome doesn't show it, and doesn't tell. Nothing runs scripts in a picture, so there it would be text.
     if ((node as Element).localName === 'noscript') return false;
@@ -656,7 +663,7 @@ const takePicture = async (element: Target, picture: ReturnType<typeof measure>,
     },
   }).finally(() => caught.forEach((node) => Reflect.deleteProperty(node, 'cloneNode')));
   const withImages = await images.putIn(svg);
-  return draw(holdInPlace(withImages), picture.width * dpr, picture.height * dpr);
+  return draw(shareBorders(holdInPlace(withImages), element), picture.width * dpr, picture.height * dpr);
 };
 
 /**
