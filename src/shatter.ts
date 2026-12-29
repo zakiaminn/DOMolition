@@ -100,11 +100,6 @@ const measureInWindow = (element: Element, style: Partial<CSSStyleDeclaration>) 
     transform: String(toWindow(element)),
     transformOrigin: '0 0',
     transformBox: 'border-box',
-    // These can be a part of the box around it, and in the picture that is the window.
-    minWidth: '0',
-    minHeight: '0',
-    maxWidth: 'none',
-    maxHeight: 'none',
   });
   if (hasWindowScroll(element)) style.overflow = 'visible';
   // With no background on <html>, browsers paint that of <body> on the window. There it stays, also when <body> is hidden.
@@ -146,6 +141,12 @@ const measure = (element: Target, inWindow = element === document.body) => {
     // html-to-image would set these to the size of the picture, which includes the padding.
     width: own.width,
     height: own.height,
+    // Its own limits are in that already, and percentages in them would count from the picture.
+    minWidth: '0',
+    minHeight: '0',
+    // Only a table cell needs one, or it gets as wide as what is in it.
+    maxWidth: own.display === 'table-cell' ? own.width : 'none',
+    maxHeight: 'none',
   };
   // Still positioned, so absolutely positioned children keep their anchor.
   if (own.position !== 'static') style.position = 'relative';
