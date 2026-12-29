@@ -84,3 +84,39 @@ for (const cut of CUTS) {
     expect(Math.abs(parted!.right - 300)).toBeLessThan(120);
   });
 }
+
+// With the walls beside them, these halves can't slide apart. And the cut through a very high element is above the window.
+for (const [name, cut, [left, top, width, height]] of [
+  ['an element as big as the window', 0.1, [0, 0, WIDTH, HEIGHT]],
+  ['an element as big as the window', 0.6, [0, 0, WIDTH, HEIGHT]],
+  ['a sidebar as high as the window', 0.4, [0, 0, 240, HEIGHT]],
+  ['a bar as wide as the window, just above the bottom', 0.6, [0, HEIGHT - 70, WIDTH, 60]],
+  ['the end of a very high element', 0.1, [240, HEIGHT - 3000, 800, 3000]],
+] as const) {
+  test(`slice drops ${name} out of view (cut ${cut})`, async ({ render }) => {
+    const { end } = await slice(await render(box(left, top, width, height)), cut);
+    expect(end).toBeNull();
+  });
+}
+
+for (const [name, [left, top, width, height]] of [
+  ['as high as the window, with room beside it', [320, 0, 640, HEIGHT]],
+  ['as wide as the window, with a lot of room below', [0, 100, WIDTH, 200]],
+] as const) {
+  test(`slice drops an element ${name}, onto the bottom`, async ({ render }) => {
+    const { end } = await slice(await render(box(left, top, width, height)), 0.4);
+    expect(end!.bottom).toBeGreaterThan(HEIGHT - 10);
+  });
+}
+
+// There is room below these, but they turn as they fall, and then got stuck between the walls.
+for (const [name, cut, [left, top, width, height]] of [
+  ['a picture as wide as the screen', 0.6, [0, 0, 390, 300]],
+  ['a card with a little room beside it', 0.18, [24, 194, 342, 400]],
+] as const) {
+  test(`slice drops ${name} out of view on a phone`, async ({ render, page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const { end } = await slice(await render(box(left, top, width, height)), cut);
+    expect(end).toBeNull();
+  });
+}
