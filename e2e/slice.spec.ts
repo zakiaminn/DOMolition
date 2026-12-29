@@ -108,3 +108,15 @@ for (const [name, [left, top, width, height]] of [
     expect(end!.bottom).toBeGreaterThan(HEIGHT - 10);
   });
 }
+
+// There is room below these, but they turn as they fall, and then got stuck between the walls.
+for (const [name, cut, [left, top, width, height]] of [
+  ['a picture as wide as the screen', 0.6, [0, 0, 390, 300]],
+  ['a card with a little room beside it', 0.18, [24, 194, 342, 400]],
+] as const) {
+  test(`slice drops ${name} out of view on a phone`, async ({ render, page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const { end } = await slice(await render(box(left, top, width, height)), cut);
+    expect(end).toBeNull();
+  });
+}
