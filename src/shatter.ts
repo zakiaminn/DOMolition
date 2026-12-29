@@ -6,7 +6,7 @@ import {
 } from './images';
 import { marginsIn, setMargins } from './margins';
 import { copiedFrom, isMedia, mediaIn, setStyles, toImage } from './media';
-import { addOpenParts, hideParts, openIn, type Picture } from './open';
+import { addOpenParts, fadeOut, hideParts, openIn, type Picture } from './open';
 import {
   hasWindowScroll, isOnTop, isTurned, layoutSize, parentOf, placeOf, toWindow, transformOnScreen, zoomOf, type Target,
 } from './places';
@@ -676,6 +676,15 @@ const keepStyles = ({ style }: Target, isSvg: boolean) =>
   );
 const putBack = ({ style }: Target, styles: ReturnType<typeof keepStyles>) => styles.forEach((one) => style.setProperty(...one));
 
+/** True when an animation of the page holds what a fade out changes. Then no transition starts, or one that never ends. */
+const isFadedByPage = (element: Element) =>
+  // Older browsers can't tell.
+  element.getAnimations?.().some(
+    (one) =>
+      !('transitionProperty' in one) &&
+      (one.effect as KeyframeEffect).getKeyframes().some((frame) => 'opacity' in frame || 'visibility' in frame)
+  );
+
 /**
  * Where an element that has been shattered and not put back yet keeps its run. Calling it adds
  * another `onComplete` to that run and returns its handle.
@@ -738,6 +747,7 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
   let isReset = false; // the element is back to normal, by reset() or a failed capture
   let isFinished = false;
   let showParts = () => {};
+  let fading: Animation | undefined;
   let fadeTimer: ReturnType<typeof setTimeout> | undefined;
   let resolveGone!: () => void;
   let rejectGone!: (e: unknown) => void;
@@ -814,6 +824,7 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
     delete marked[RUN];
     clearTimeout(fadeTimer);
     removeCanvas();
+    fading?.cancel();
     putBack(element, prevStyles);
     // Browsers only write an attribute when it is read, and can't take it off before that.
     if (!hadStyle && !element.getAttribute('style')) element.removeAttribute('style');
@@ -872,11 +883,20 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
   // We still report completion so app state stays consistent.
   if (reducedMotion === 'respect' && prefersReducedMotion()) {
     const fade = `opacity ${REDUCED_MOTION_FADE_MS}ms ease`;
-    // `visibility` jumps at the end of its time, so the fade can be seen.
-    hideElement(isSvg ? `${fade}, visibility ${REDUCED_MOTION_FADE_MS}ms` : fade);
+    if (isFadedByPage(element)) {
+      // Another animation wins from it. The styles that would hide the element at once have to wait for the end.
+      hideElement();
+      putBack(element, prevStyles.filter(([name]) => /opacity|visibility/.test(name)));
+      fading = fadeOut(element, REDUCED_MOTION_FADE_MS);
+    } else {
+      // `visibility` jumps at the end of its time, so the fade can be seen.
+      hideElement(isSvg ? `${fade}, visibility ${REDUCED_MOTION_FADE_MS}ms` : fade);
+    }
     showParts = hideParts(openIn(element).filter(isPart), REDUCED_MOTION_FADE_MS);
     fadeTimer = setTimeout(() => {
-      if (!isReset) finish();
+      if (isReset) return;
+      if (fading) hideElement();
+      finish();
     }, REDUCED_MOTION_FADE_MS);
     return handle;
   }
