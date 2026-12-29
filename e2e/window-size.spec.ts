@@ -63,3 +63,43 @@ for (const scale of [1.25, 1.5]) {
     }
   });
 }
+
+// Rules like these are meant for something else on the page: everything on it, or its charts and games.
+test.describe('with rules of the page that also count for the canvas', () => {
+  test.use({ deviceScaleFactor: 1, viewport: { width: 500, height: 400 } });
+
+  const CARD = 'width: 240px; height: 360px; background: repeating-linear-gradient(teal 0 4px, orange 4px 8px)';
+  const elements = {
+    'an element': `<div id="target" style="${CARD}"></div>`,
+    'a dialog': `<dialog id="target" style="${CARD}; padding: 0; border: 0; outline: 0; margin: 0; max-height: none"></dialog>`,
+  };
+  const rules = {
+    'transitions on everything': '* { transition: all .3s !important }',
+    'another size': 'canvas { height: auto !important; max-height: 50vh }',
+    'another place': 'canvas { margin: 10px; transform: translate(-50%, -50%) }',
+    'an animation': 'canvas { animation: 1s in } @keyframes in { from { transform: translateY(100px) } }',
+    'a border': 'canvas { box-sizing: border-box; border: 1px solid; padding: 10px }',
+  };
+  for (const [name, html] of Object.entries(elements)) {
+    for (const [rule, css] of Object.entries(rules)) {
+      test(`the effect plays exactly over ${name}: ${rule}`, async ({ render, page }) => {
+        const target = await render(`<style>${css}</style>${html}`);
+        await page.evaluate(() => document.querySelector('dialog')?.showModal());
+        // Until the dialog has faded in.
+        await page.waitForTimeout(400);
+        // Observers run right after the canvas is made. Later, one that slides in could be there already.
+        await page.evaluate(() => {
+          new MutationObserver((_, observer) => {
+            const canvas = document.querySelector('canvas[data-domolition]');
+            if (!canvas) return;
+            observer.disconnect();
+            const { x, y, width, height } = canvas.getBoundingClientRect();
+            Object.assign(window, { place: [x, y, width, height] });
+          }).observe(document.body, { childList: true });
+        });
+        await expectSameLook(page, target);
+        expect(await page.evaluate(() => (window as unknown as { place: number[] }).place)).toEqual([0, 0, 500, 400]);
+      });
+    }
+  }
+});
