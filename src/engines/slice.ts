@@ -13,6 +13,8 @@ const STILL_TICKS = 20; // both halves still for this long: it's over
 // the floor and throw them up, so there they turn less.
 const TURN_ROOM = 0.2; // room for a full turn, as a share of the element's width
 const LEAST_TURN = 0.15;
+// Room the halves need on both sides, as a share of the element's width. With less, the walls push them back together.
+const SIDE_ROOM = 0.05;
 
 // Big halves can teeter on a corner for seconds. Once both are down, time eases up to
 // this many times faster while they barely move. A real fall still runs at normal speed.
@@ -70,9 +72,13 @@ export const createSliceEngine = ({
   engine.gravity.y = 0;
   const room = canvasHeight - (startY + height);
   const turn = clamp(room / (width * TURN_ROOM), LEAST_TURN, 1);
-  // An element that reaches below the screen drops out of view. A floor would throw it up,
-  // and between walls it could get stuck. Less than a pixel is only touching.
-  const hasFloor = room > -1;
+  // The halves only land on a floor if that leaves them clearly apart: with more room below than the element
+  // is high, or with room to slide apart sideways along a cut that is on the screen.
+  const beside = Math.min(startX, canvasWidth - startX - width);
+  const canPart = room > height || (beside > width * SIDE_ROOM && startY > -height / 4);
+  // The others drop out of view, and so does an element that reaches below the screen. A floor would throw
+  // that up, and between walls it could get stuck. Less than a pixel is only touching.
+  const hasFloor = room > -1 && canPart;
   if (hasFloor) {
     addBounds(engine, canvasWidth, canvasHeight);
     // The same goes for a side it sticks out of: that wall would push it away.
