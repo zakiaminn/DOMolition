@@ -300,3 +300,12 @@ test('a failed capture calls onError and not onGone', async ({ page }) => {
   await expect(page.locator('#target')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('a wrapper with a maximum size of its own is whole in the picture', async ({ page }) => {
+  await renderApp(page, { style: { width: 300, maxWidth: '90%', background: 'orange' } });
+  await freezeWithoutCracks(page);
+  const before = await page.screenshot();
+  await trigger(page);
+  await expect(canvas(page)).toHaveCount(1);
+  expect(await differentPixels(page, before, await page.screenshot())).toBe(0);
+});
