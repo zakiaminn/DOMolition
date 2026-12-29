@@ -964,8 +964,6 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
       }
       if (parts.length) shown = addOpenParts(shown, parts, dpr, MAX_CANVAS_SIDE);
       if (!shown) return finishWithoutEffect();
-      const canvasWidth = window.innerWidth;
-      const canvasHeight = window.innerHeight;
 
       canvas = document.createElement('canvas');
       canvas.setAttribute('aria-hidden', 'true');
@@ -980,20 +978,35 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
         top: '0',
         left: '0',
         width: '100vw',
-        height: '100vh',
+        height: `${window.innerHeight}px`,
         pointerEvents: 'none',
         zIndex: String(zIndex),
         // Or a zoomed page would zoom the picture once more.
         zoom: String(1 / zoomOf(home)),
       });
+      // Not `100vh`: on phones that is the height without the address bar. Older browsers skip this.
+      canvas.style.height = canvas.style.top = '100dvh';
+      home.appendChild(canvas);
+      if (inTopLayer) showInTopLayer(canvas);
+      const place = canvas.getBoundingClientRect();
       // Back the store with device pixels and draw in CSS pixels so pieces stay crisp on retina.
-      canvas.width = canvasWidth * dpr;
-      canvas.height = canvasHeight * dpr;
+      canvas.width = Math.round(place.width * dpr);
+      canvas.height = Math.round(place.height * dpr);
+      const canvasWidth = canvas.width / dpr;
+      const canvasHeight = canvas.height / dpr;
+      Object.assign(canvas.style, {
+        // The size it really has, or it would be stretched.
+        width: `${canvasWidth}px`,
+        height: `${canvasHeight}px`,
+        // In the corner of what is in view. Safari starts counting somewhere else when the page is pinched.
+        left: `${-place.left}px`,
+        // And always this far from the bottom of the window. The rubble lies there, and has to stay on it when the
+        // address bar goes away or the phone is turned.
+        top: `calc(100dvh - ${place.top}px)`,
+      });
       const ctx = canvas.getContext('2d');
       if (!ctx) throw new Error('DOMolition: 2D canvas context unavailable');
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      home.appendChild(canvas);
-      if (inTopLayer) showInTopLayer(canvas);
       hideElement();
       showParts = hideParts(parts.map(({ part }) => part));
 
