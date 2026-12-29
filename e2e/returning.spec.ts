@@ -5,6 +5,8 @@ import { expect, test } from './helpers';
 // An element with a transition fades back in after reset(). Here that takes so long that it still can't be seen
 // when the next effect starts, however slow the machine is.
 const SLOW = 'transition: opacity 1000s';
+// With a delay of -1s, it is over from the start.
+const HALF = '@keyframes half { to { opacity: 0.5 } }';
 
 // Small, and one pixel per pixel. Nothing here depends on it, and it keeps WebKit fast.
 test.use({ deviceScaleFactor: 1, viewport: { width: 640, height: 480 } });
@@ -91,6 +93,14 @@ const elements: Record<string, Record<string, Case>> = {
     'a canvas': { html: `<canvas id="target" style="background: teal; ${SLOW}"></canvas>` },
     'a video': { html: `<video id="target" style="background: teal; ${SLOW}"></video>` },
     'an iframe': { html: `<iframe id="target" srcdoc="<div style='height: 200px; background: teal'></div>" style="${SLOW}"></iframe>` },
+  },
+  // Animations and `!important` win from the usual inline styles.
+  'animated and important elements': {
+    'an important opacity': { css: '#target { opacity: 0.5 !important; transition: opacity 1000s !important }', html: card(), looks: 0.5 },
+    'an important inline opacity': { html: card(`opacity: 0.5 !important; ${SLOW}`), looks: 0.5 },
+    'a finished animation': { css: `${HALF} #target { animation: half 1s -1s both }`, html: card(), looks: 0.5 },
+    'one with a transition': { css: `${HALF} #target { animation: half 1s -1s both; ${SLOW} }`, html: card(), looks: 0.5 },
+    'one on an <svg>': { css: `${HALF} #target { animation: half 1s -1s both }`, html: svg(), parts: 'rect', looks: 0.5 },
   },
   // These are hidden with `visibility` too, which the shapes in them take over.
   SVGs: {
