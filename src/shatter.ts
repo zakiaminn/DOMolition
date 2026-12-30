@@ -12,6 +12,7 @@ import {
 } from './places';
 import { isReturning, looksOf, markReturning } from './returning';
 import { createTextStyles, exactSize, layoutZoom } from './text';
+import { cleanUp, hasBadName, rename } from './xml';
 
 export type { Target };
 
@@ -601,6 +602,8 @@ const takePicture = async (element: Target, picture: ReturnType<typeof measure>,
     if ((node as Element).localName === 'noscript') return false;
     // Not in an iframe: what is open there can't get out of it.
     if (node !== element && node instanceof Element && isOnTop(node)) return false;
+    // First, so the others get the copy that is really used.
+    if (node.nodeType === 1 && hasBadName(node as Element)) onCopy(node as Element, caught, rename);
     const place = placeOf(node, element, picture);
     const keepPlace = (copy: Element) => void (place && moved.push([copy as HTMLElement, place]));
     if (isMedia(node)) {
@@ -638,10 +641,10 @@ const takePicture = async (element: Target, picture: ReturnType<typeof measure>,
     filter: beforeCopy,
     width: picture.copyWidth * zoom,
     height: picture.copyHeight * zoom,
-    style: {
-      ...picture.style,
-      ...Object.fromEntries(sizes),
-      zoom: String(zoom),
+    get style() {
+      // The last thing that html-to-image looks at, right before it writes out the copy.
+      cleanUp(copy);
+      return { ...picture.style, ...Object.fromEntries(sizes), zoom: String(zoom) };
     },
     // Not to pass any fonts: html-to-image looks here when the copy is finished, right before it would
     // read the images in it. So that is when we do that.
