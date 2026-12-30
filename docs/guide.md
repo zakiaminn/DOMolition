@@ -159,7 +159,7 @@ import { EFFECTS, type DestructionEffect } from 'domolition';
 
 > Needs version 1.6.0 or newer.
 
-The imports above bring all seven effects, about 57 kB gzipped with their dependencies. To make that less, import the effects themselves and pass them without quotes:
+The imports above bring all seven effects, about 59 kB gzipped with their dependencies. To make that less, import the effects themselves and pass them without quotes:
 
 ```js
 import { shatter, melt } from 'domolition/effects';
@@ -175,7 +175,7 @@ import { RageQuitWrapper, melt } from 'domolition/effects/react';
 </RageQuitWrapper>
 ```
 
-Your bundler then leaves out the rest. On its own, `melt` or `disintegrate` comes to about 17 kB, `grid`, `implode`, `collapse` or `slice` to about 45 kB, and `glass` to about 52 kB. `effect` is required here, and everything else works the same. With `require()` you still get all seven.
+Your bundler then leaves out the rest. On its own, `melt` or `disintegrate` comes to about 19 kB, `grid`, `implode`, `collapse` or `slice` to about 47 kB, and `glass` to about 55 kB. `effect` is required here, and everything else works the same. With `require()` you still get all seven.
 
 ## All options
 
