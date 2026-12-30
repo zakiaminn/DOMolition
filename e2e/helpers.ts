@@ -200,10 +200,13 @@ export const failCapture = (page: Page) =>
     };
   });
 
-/** How many pixels differ between two screenshots, by more than rounding or by more than `tolerance` (of 255). */
-export const differentPixels = (page: Page, before: Buffer, after: Buffer, tolerance = 8) =>
+/**
+ * How many pixels differ between two screenshots, by more than rounding or by more than `tolerance` (of 255).
+ * With `skipEdges`, only where both have one colour all around: not every browser smooths edges the same in a picture.
+ */
+export const differentPixels = (page: Page, before: Buffer, after: Buffer, tolerance = 8, { skipEdges = false } = {}) =>
   page.evaluate(
-    async ([tolerance, ...screenshots]) => {
+    async ([[tolerance, skipEdges], screenshots]) => {
       const [a, b] = await Promise.all(
         screenshots.map(async (base64) => {
           const image = new Image();
@@ -214,17 +217,25 @@ export const differentPixels = (page: Page, before: Buffer, after: Buffer, toler
           canvas.height = image.height;
           const ctx = canvas.getContext('2d')!;
           ctx.drawImage(image, 0, 0);
-          return ctx.getImageData(0, 0, image.width, image.height).data;
+          return ctx.getImageData(0, 0, image.width, image.height);
         })
       );
-      if (a.length !== b.length) throw new Error('The screenshots are not the same size');
+      if (a.data.length !== b.data.length) throw new Error('The screenshots are not the same size');
+      const isDifferent = (one: ImageData, i: number, other: ImageData, j: number) =>
+        [0, 1, 2].some((channel) => Math.abs(one.data[i + channel] - other.data[j + channel]) > tolerance);
+      const isEdge = (one: ImageData, i: number) => {
+        for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) {
+          if (isDifferent(one, i, one, i + (y * one.width + x) * 4)) return true;
+        }
+        return false;
+      };
       let count = 0;
-      for (let i = 0; i < a.length; i += 4) {
-        if ([0, 1, 2].some((channel) => Math.abs(a[i + channel] - b[i + channel]) > Number(tolerance))) count++;
+      for (let i = 0; i < a.data.length; i += 4) {
+        if (isDifferent(a, i, b, i) && !(skipEdges && (isEdge(a, i) || isEdge(b, i)))) count++;
       }
       return count;
     },
-    [String(tolerance), before.toString('base64'), after.toString('base64')]
+    [[tolerance, skipEdges], [before.toString('base64'), after.toString('base64')]] as const
   );
 
 /**
