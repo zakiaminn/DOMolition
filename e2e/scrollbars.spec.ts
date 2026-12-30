@@ -1,4 +1,4 @@
-import { differentPixels, expect, freezeWithoutCracks, shatter, test } from './helpers';
+import { differentPixels, expect, expectSameLook, freezeWithoutCracks, shatter, test } from './helpers';
 
 // Playwright hides Chromium's scrollbars. On most computers with a mouse they do show, and take up room.
 test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
@@ -29,3 +29,13 @@ for (const [name, html] of [
     });
   }
 }
+
+// Many sites have this rule for everything that looks like an image.
+test('the effect isn\'t squeezed next to a scrollbar by canvas { max-width: 100% }', async ({ render, page }) => {
+  // Blocks, and not a gradient: WebKit on Linux draws thin stripes a bit differently in a picture.
+  const blocks = ['teal', 'orange'].map((color) => `<div style="width: 20px; height: 120px; background: ${color}"></div>`).join('');
+  const target = await render(`<style>canvas { max-width: 100% }</style>
+    <div id="target" style="display: flex; width: 600px">${blocks.repeat(15)}</div>
+    <div style="height: 3000px"></div>`);
+  await expectSameLook(page, target);
+});

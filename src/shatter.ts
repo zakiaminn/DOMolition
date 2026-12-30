@@ -108,9 +108,10 @@ const measureInWindow = (element: Element, style: Partial<CSSStyleDeclaration>) 
   if (element === document.body && backgroundColor === 'rgba(0, 0, 0, 0)' && backgroundImage === 'none') style.background = 'none';
 
   const { left, top } = element.getBoundingClientRect();
-  const width = window.innerWidth;
   // A little higher than the window, so that `slice` drops it out of view. Or it would be left standing on the bottom.
-  const height = window.innerHeight + 2;
+  // And in whole pixels of the screen, or it would be stretched.
+  const dpr = window.devicePixelRatio || 1;
+  const [width, height] = [window.innerWidth, window.innerHeight + 2].map((size) => Math.ceil(size * dpr) / dpr);
   return {
     style, anchor: { x: left, y: top }, left: 0, top: 0, width, height, copyWidth: width, copyHeight: height,
     // The transform has it already.
@@ -569,8 +570,9 @@ const draw = async (svg: string, width: number, height: number) => {
   const nextFrame = new Promise(requestAnimationFrame);
   const fit = Math.min(1, MAX_CANVAS_SIDE / Math.max(width, height));
   const canvas = document.createElement('canvas');
-  canvas.width = width * fit;
-  canvas.height = height * fit;
+  // Browsers round these down. Without the bit extra, 1129 can become 1128, as computers count in fractions of two.
+  canvas.width = width * fit + 1e-6;
+  canvas.height = height * fit + 1e-6;
   const bitmap = await toBitmap(image, canvas.width, canvas.height);
   await nextFrame;
   // Moved into the canvas, not copied: for a whole page that would take a lot of memory.
@@ -704,6 +706,11 @@ const keepStyles = ({ style }: Target, isSvg: boolean) =>
   );
 const putBack = ({ style }: Target, styles: ReturnType<typeof keepStyles>) => styles.forEach((one) => style.setProperty(...one));
 
+/** Gives an element inline styles that win from its animations, and from `!important` in a style sheet. */
+const setImportant = ({ style }: Target, styles: Record<string, string>) => {
+  for (const name in styles) style.setProperty(name, styles[name], 'important');
+};
+
 /** True when an animation of the page holds what a fade out changes. Then no transition starts, or one that never ends. */
 const isFadedByPage = (element: Element) =>
   // Older browsers can't tell.
@@ -793,14 +800,9 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
   // At once, unless asked otherwise: the element's own transition would fade it out under the pieces.
   const hideElement = (transition = 'none') => {
     isHidden = true;
-    // Wins from animations, and from `!important` in a style sheet.
-    const set = (name: string, value: string) => element.style.setProperty(name, value, 'important');
-    set('transition', transition);
-    set('opacity', '0');
-    set('pointer-events', 'none');
     // Can't be seen, so it shouldn't be focused or read out either. Only HTML has `inert`.
-    if (isSvg) set('visibility', 'hidden');
-    else element.inert = true;
+    setImportant(element, { transition, opacity: '0', 'pointer-events': 'none', ...(isSvg && { visibility: 'hidden' }) });
+    if (!isSvg) element.inert = true;
   };
 
   const removeCanvas = () => {
@@ -964,8 +966,6 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
       }
       if (parts.length) shown = addOpenParts(shown, parts, dpr, MAX_CANVAS_SIDE);
       if (!shown) return finishWithoutEffect();
-      const canvasWidth = window.innerWidth;
-      const canvasHeight = window.innerHeight;
 
       canvas = document.createElement('canvas');
       canvas.setAttribute('aria-hidden', 'true');
@@ -974,26 +974,54 @@ export const shatter = (element: Target, config: ShatterConfig): ShatterHandle =
       const home = isPage ? document.documentElement : document.body;
       const inTopLayer = parts.length > 0 || isInTopLayer(element, home);
       Object.assign(canvas.style, {
-        // Popovers come with a border, padding, a background and more, which would move the picture.
+        // Popovers come with a background and more.
         ...(inTopLayer && { all: 'initial' }),
-        position: 'fixed',
-        top: '0',
-        left: '0',
-        width: '100vw',
-        height: '100vh',
         pointerEvents: 'none',
         zIndex: String(zIndex),
         // Or a zoomed page would zoom the picture once more.
         zoom: String(1 / zoomOf(home)),
       });
+      // Rules of the page for all its canvases, or for everything on it, can't move the picture or change its size.
+      setImportant(canvas, {
+        position: 'fixed',
+        top: '0',
+        left: '0',
+        width: '100vw',
+        height: `${window.innerHeight}px`,
+        'min-width': '0',
+        'min-height': '0',
+        'max-width': 'none',
+        'max-height': 'none',
+        margin: '0',
+        border: '0',
+        padding: '0',
+        transform: 'none',
+        // Or it would slide to its place.
+        'transition-property': 'opacity',
+      });
+      // Not `100vh`: on phones that is the height without the address bar. Older browsers skip this.
+      setImportant(canvas, { top: '100dvh', height: '100dvh' });
+      home.appendChild(canvas);
+      if (inTopLayer) showInTopLayer(canvas);
+      const place = canvas.getBoundingClientRect();
       // Back the store with device pixels and draw in CSS pixels so pieces stay crisp on retina.
-      canvas.width = canvasWidth * dpr;
-      canvas.height = canvasHeight * dpr;
+      canvas.width = Math.round(place.width * dpr);
+      canvas.height = Math.round(place.height * dpr);
+      const canvasWidth = canvas.width / dpr;
+      const canvasHeight = canvas.height / dpr;
+      setImportant(canvas, {
+        // The size it really has, or it would be stretched.
+        width: `${canvasWidth}px`,
+        height: `${canvasHeight}px`,
+        // In the corner of what is in view. Safari starts counting somewhere else when the page is pinched.
+        left: `${-place.left}px`,
+        // And always this far from the bottom of the window. The rubble lies there, and has to stay on it when the
+        // address bar goes away or the phone is turned.
+        top: `calc(100dvh - ${place.top}px)`,
+      });
       const ctx = canvas.getContext('2d');
       if (!ctx) throw new Error('DOMolition: 2D canvas context unavailable');
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      home.appendChild(canvas);
-      if (inTopLayer) showInTopLayer(canvas);
       hideElement();
       showParts = hideParts(parts.map(({ part }) => part));
 
