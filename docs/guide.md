@@ -157,9 +157,9 @@ import { EFFECTS, type DestructionEffect } from 'domolition';
 
 ## Only the effects you use
 
-> Needs a version newer than 1.5.0.
+> Needs version 1.6.0 or newer.
 
-The imports above bring all seven effects, about 57 kB gzipped with their dependencies. To make that less, import the effects themselves and pass them without quotes:
+The imports above bring all seven effects, about 59 kB gzipped with their dependencies. To make that less, import the effects themselves and pass them without quotes:
 
 ```js
 import { shatter, melt } from 'domolition/effects';
@@ -175,7 +175,7 @@ import { RageQuitWrapper, melt } from 'domolition/effects/react';
 </RageQuitWrapper>
 ```
 
-Your bundler then leaves out the rest. On its own, `melt` or `disintegrate` comes to about 17 kB, `grid`, `implode`, `collapse` or `slice` to about 45 kB, and `glass` to about 52 kB. `effect` is required here, and everything else works the same. With `require()` you still get all seven.
+Your bundler then leaves out the rest. On its own, `melt` or `disintegrate` comes to about 19 kB, `grid`, `implode`, `collapse` or `slice` to about 47 kB, and `glass` to about 55 kB. `effect` is required here, and everything else works the same. With `require()` you still get all seven.
 
 ## All options
 
@@ -239,13 +239,13 @@ Calling `shatter()` again on the same element before `reset()` (a double click, 
 
 Browsers show an open modal `<dialog>`, popover or fullscreen element above any z-index. If the element is inside one, or has one open inside it, the effect plays in front of it and `zIndex` isn't used.
 
-What is open inside the element breaks with it, even when it's somewhere else on the screen. This needs a version newer than 1.5.0. What you open after calling `shatter()` stays, and so does everything in browsers that don't have popovers yet.
+What is open inside the element breaks with it, even when it's somewhere else on the screen. This needs version 1.6.0 or newer. What you open after calling `shatter()` stays, and so does everything in browsers that don't have popovers yet.
 
 Nothing is closed for you. If you destroy a dialog, or an element with a dialog open inside it, call the dialog's `close()` when the effect is over. Until then the page behind it stays dimmed and can't be used.
 
 ### The whole page
 
-> Needs a version newer than 1.5.0.
+> Needs version 1.6.0 or newer.
 
 With `document.body`, everything you see in the window breaks, and the background of the page stays. `document.documentElement` (`<html>`) does the same.
 
@@ -255,7 +255,7 @@ Images the browser won't let the page read (from another site without CORS heade
 
 ### Videos, canvases and images that are still loading
 
-> Needs a version newer than 1.5.0.
+> Needs version 1.6.0 or newer.
 
 A `<video>` or `<canvas>` that shows something from another site without CORS headers is left blank too, except for a video whose poster is on screen and can be read.
 
@@ -263,7 +263,7 @@ An `<img>` that is still loading, such as a lazy one further down the page, is l
 
 ### SVG
 
-> Needs a version newer than 1.5.0.
+> Needs version 1.6.0 or newer.
 
 `element` is any HTML element or a whole `<svg>`. For a shape inside an `<svg>`, the promises reject and nothing happens to it.
 
