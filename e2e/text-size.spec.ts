@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, freezeWithoutCracks, test } from './helpers';
+import { expect, expectOnlyHidden, freezeWithoutCracks, test } from './helpers';
 
 // Text in the picture has the size that it has on the page, and its lines break in the same places. How wide text is
 // depends on the fonts of the computer. So these tests only look where the letters are, before and during the effect.
@@ -318,27 +318,6 @@ for (const scale of [1.1, 1.25, 1.5, 2, 3]) {
   });
 }
 
-test('nothing on the page changes to take the picture', async ({ render, page }) => {
-  const target = await render(grid([...few, ...special], [248, 110]));
-  const seen = await target.evaluate(async (target) => {
-    const changes: string[] = [];
-    const note = (records: MutationRecord[]) => records.forEach(({ target: node, type, attributeName }) => {
-      changes.push(node === target ? `the element: ${attributeName}` : `${node.nodeName} ${type} ${attributeName}`);
-    });
-    const mutations = new MutationObserver(note);
-    mutations.observe(target, { attributes: true, childList: true, characterData: true, subtree: true });
-    let sizes = 0;
-    const resizes = new ResizeObserver((entries) => void (sizes += entries.length));
-    const all = [target, ...target.querySelectorAll('*')];
-    all.forEach((node) => resizes.observe(node));
-    // It calls once for each when it starts.
-    while (!sizes) await new Promise(requestAnimationFrame);
-    sizes = 0;
-    await window.DOMolition.shatter(target as HTMLElement).gone;
-    await new Promise(requestAnimationFrame);
-    note(mutations.takeRecords());
-    return { changes: [...new Set(changes)].sort(), sizes };
-  });
-  // That is how it gets hidden.
-  expect(seen).toEqual({ changes: ['the element: inert', 'the element: style'], sizes: 0 });
+test('nothing on the page changes to take the picture', async ({ render }) => {
+  await expectOnlyHidden(await render(grid([...few, ...special], [248, 110])));
 });

@@ -244,6 +244,31 @@ export const expectSameLook = async (page: Page, target: Locator, { isSmoothed =
   expect(different).toBeLessThanOrEqual(isSmoothed ? 500 : 0);
 };
 
+/** Plays the effect and checks that nothing on the page changes for the picture, not even for a moment. */
+export const expectOnlyHidden = async (target: Locator) => {
+  const seen = await target.evaluate(async (target) => {
+    const changes: string[] = [];
+    const note = (records: MutationRecord[]) => records.forEach(({ target: node, type, attributeName }) => {
+      changes.push(node === target ? `the element: ${attributeName}` : `${node.nodeName} ${type} ${attributeName}`);
+    });
+    const mutations = new MutationObserver(note);
+    mutations.observe(target, { attributes: true, childList: true, characterData: true, subtree: true });
+    let sizes = 0;
+    const resizes = new ResizeObserver((entries) => void (sizes += entries.length));
+    const all = [target, ...target.querySelectorAll('*')];
+    all.forEach((node) => resizes.observe(node));
+    // It calls once for each when it starts.
+    while (!sizes) await new Promise(requestAnimationFrame);
+    sizes = 0;
+    await window.DOMolition.shatter(target as HTMLElement).gone;
+    await new Promise(requestAnimationFrame);
+    note(mutations.takeRecords());
+    return { changes: [...new Set(changes)].sort(), sizes };
+  });
+  // That is how it gets hidden.
+  expect(seen).toEqual({ changes: ['the element: inert', 'the element: style'], sizes: 0 });
+};
+
 type Fixtures = {
   /** Puts HTML on the page, waits for its images, and returns the element with id "target". */
   render: (html: string) => Promise<Locator>;
