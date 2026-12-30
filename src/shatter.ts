@@ -7,6 +7,7 @@ import {
 import { marginsIn, setMargins } from './margins';
 import { copiedFrom, isMedia, mediaIn, setStyles, toImage } from './media';
 import { addOpenParts, fadeOut, hideParts, openIn, type Picture } from './open';
+import { createPlaceholders, showsPlaceholder } from './placeholders';
 import {
   hasWindowScroll, isOnTop, isTurned, layoutSize, parentOf, placeOf, toWindow, transformOnScreen, zoomOf, type Target,
 } from './places';
@@ -596,6 +597,7 @@ const takePicture = async (element: Target, picture: ReturnType<typeof measure>,
   const places = new Map<Node, Element>();
   const zoom = picture.zoom * layoutZoom(element);
   const textStyles = createTextStyles(zoom);
+  const placeholders = createPlaceholders();
   const sizes = (['width', 'height', 'minWidth', 'maxWidth'] as const).map((name) => [name, exactSize(picture.style[name]!, zoom)]);
   const beforeCopy = (node: Node) => {
     // Chrome doesn't show it, and doesn't tell. Nothing runs scripts in a picture, so there it would be text.
@@ -621,6 +623,7 @@ const takePicture = async (element: Target, picture: ReturnType<typeof measure>,
     keepScroll(node, caught, skipped);
     keepSvgs(node, caught);
     if (hasChoice(node)) onCopy(node, caught, (copy) => keepChoice(node, copy));
+    if (showsPlaceholder(node)) onCopy(node, caught, (copy) => placeholders.keep(node, copy));
     // Last, so these get the copy that is really used.
     if (node.nodeType === 1) {
       const styles = textStyles(node as Element);
@@ -654,6 +657,7 @@ const takePicture = async (element: Target, picture: ReturnType<typeof measure>,
       // An image that isn't on the page has no styles, so its copy has none either.
       if (media) setStyles(copy, media);
       if (losesCorners()) keepCorners(copy);
+      placeholders.addStyles(copy);
       readImages(copy, images);
       startLimit(limit);
       return undefined;
