@@ -70,9 +70,10 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expect(target).toHaveCSS('opacity', '0');
     const during = await look();
     for (const [i, name] of Object.keys(cases).entries()) {
-      // Not every browser smooths letters, and the edges of a block, the same in a picture.
-      const different = await differentPixels(page, before[i], during[i], all[i].text ? 128 : 8);
-      expect.soft(different, name).toBeLessThanOrEqual(300);
+      // Letters are nothing but edges, so there only big differences count.
+      const isText = !!all[i].text;
+      const different = await differentPixels(page, before[i], during[i], isText ? 128 : 8, { skipEdges: !isText });
+      expect.soft(different, name).toBeLessThanOrEqual(isText ? 300 : 0);
     }
   });
 }
