@@ -1,6 +1,6 @@
 import Matter from 'matter-js';
 import { Delaunay } from 'd3-delaunay';
-import { addHeapBounds, createPolyBody, drawPolyBody, isBodyDone, keepVisible } from './physics';
+import { addHeapBounds, createPolyBody, cutOff, drawPolyBody, isBodyDone, keepVisible } from './physics';
 import { createLoop, seededRandom, type Effect, type ShatterEngineInstance, type ShatterOptions } from './shared';
 
 // Kept for backwards compatibility with anything importing types from here.
@@ -38,9 +38,9 @@ const generatePoints = (width: number, height: number, targetCount: number) => {
   return { points, actualCount };
 };
 
-const buildVoronoi = (width: number, height: number, shardCount: number) => {
+const buildVoronoi = (width: number, height: number, shardCount: number, cut = { left: 0, right: 0 }) => {
   const { points, actualCount } = generatePoints(width, height, shardCount);
-  return { voronoi: new Delaunay(points).voronoi([0, 0, width, height]), actualCount };
+  return { voronoi: new Delaunay(points).voronoi([cut.left, 0, width - cut.right, height]), actualCount };
 };
 
 export const drawGlassCracks = (
@@ -90,7 +90,8 @@ export const createGlassEngine = (opts: ShatterOptions): ShatterEngineInstance =
   engine.gravity.y = 1;
   addHeapBounds(engine, opts);
 
-  const { voronoi, actualCount } = buildVoronoi(width, height, shardCount);
+  const cut = cutOff(opts);
+  const { voronoi, actualCount } = buildVoronoi(width, height, shardCount, cut);
   const shards: Matter.Body[] = [];
   for (let i = 0; i < actualCount; i++) {
     const polygon = voronoi.cellPolygon(i);
@@ -107,7 +108,8 @@ export const createGlassEngine = (opts: ShatterOptions): ShatterEngineInstance =
   }
   const bodies = keepVisible(shards, opts);
 
-  const centerX = startX + width / 2;
+  // What is in view from side to side.
+  const centerX = startX + (cut.left + width - cut.right) / 2;
   const centerY = startY + height / 2;
   const blast = () => {
     for (const body of bodies) {

@@ -5,6 +5,11 @@ import { cornersOf, sourceScale, type ShatterOptions } from './shared';
 
 // So thick that fast pieces can't tunnel.
 const THICK = 1000;
+// How many px of a part that sticks out at a side stay. So `collapse` can shake without showing the cut, and a piece
+// that is only just in view doesn't get too thin.
+const SPARE = 2;
+// With less in view, a piece only touches the side of the viewport. Browsers round places to 1/64 px.
+const TOUCHING = 0.05;
 
 /** A static floor with its top at `top`, wider than the viewport. */
 export const addFloor = (engine: Matter.Engine, canvasWidth: number, top: number) => {
@@ -60,16 +65,33 @@ export const isBodyDone = (body: Matter.Body, canvasWidth: number, canvasHeight:
   body.bounds.min.x > canvasWidth + 20;
 
 /**
+ * How many px to cut off at each side of the element, because they stick out of the viewport. They would
+ * spawn inside a wall and get pushed into view.
+ */
+export const cutOff = ({ width, startX, canvasWidth }: Pick<ShatterOptions, 'width' | 'startX' | 'canvasWidth'>) => {
+  const left = Math.max(0, -startX - SPARE);
+  const right = Math.max(0, startX + width - canvasWidth - SPARE);
+  // Without anything in view there is nothing to cut: `keepVisible` drops it all.
+  return left + right < width - SPARE ? { left, right } : { left: 0, right: 0 };
+};
+
+/**
  * Pieces that start entirely below the viewport would spawn inside the floor
- * and get flung out. Nobody can see them anyway, so drop them. The same goes for
+ * and get flung out, and beside it inside a wall. Nobody can see them anyway, so drop them. The same goes for
  * pieces with nothing in them: the rubble would lie on something invisible.
  */
 export const keepVisible = (
   bodies: Matter.Body[],
-  { canvasHeight, outlines, startX, startY }: Pick<ShatterOptions, 'canvasHeight' | 'outlines' | 'startX' | 'startY'>
+  { canvasWidth, canvasHeight, outlines, startX, startY }: Pick<ShatterOptions, 'canvasWidth' | 'canvasHeight' | 'outlines' | 'startX' | 'startY'>
 ) => {
   const shapes = outlines?.map((outline) => createPolyBody(outline, startX, startY)!);
-  return bodies.filter((b) => b.bounds.min.y < canvasHeight && (!shapes || shapes.some((shape) => Matter.Collision.collides(b, shape))));
+  return bodies.filter(
+    (b) =>
+      b.bounds.min.y < canvasHeight &&
+      b.bounds.min.x < canvasWidth - TOUCHING &&
+      b.bounds.max.x > TOUCHING &&
+      (!shapes || shapes.some((shape) => Matter.Collision.collides(b, shape)))
+  );
 };
 
 // Data stashed on a polygon body so the renderer knows which slice of the bitmap it owns.
@@ -164,12 +186,13 @@ export interface RectPiece {
   height: number;
 }
 
-/** Chop the element into a rows × cols grid of rectangle bodies, positioned where they sit on screen. */
+/** Chop the element into a rows × cols grid of rectangle bodies, positioned where they sit on screen. `cut` comes off its sides. */
 export const createGridBodies = (
   opts: Pick<ShatterOptions, 'width' | 'height' | 'sourceCanvas' | 'startX' | 'startY'>,
   rows: number,
   cols: number,
-  bodyOptions: Matter.IChamferableBodyDefinition = {}
+  bodyOptions: Matter.IChamferableBodyDefinition = {},
+  cut = { left: 0, right: 0 }
 ) => {
   const { width, height, sourceCanvas, startX, startY } = opts;
   const { sx, sy } = sourceScale(sourceCanvas, width, height);
@@ -178,17 +201,21 @@ export const createGridBodies = (
   const bodies: Matter.Body[] = [];
   for (let row = 0; row < rows; row++) {
     for (let col = 0; col < cols; col++) {
-      const lx = col * pw;
+      // `off` comes off the left of this piece, and `w` is what is left of it.
+      const off = Math.max(0, cut.left - col * pw);
+      const lx = col * pw + off;
       const ly = row * ph;
+      const w = Math.min(pw, (cols - col) * pw - cut.right) - off;
+      if (w <= 0) continue;
       const piece: RectPiece = {
         sourceX: lx * sx,
         sourceY: ly * sy,
-        sourceWidth: pw * sx,
+        sourceWidth: w * sx,
         sourceHeight: ph * sy,
-        width: pw,
+        width: w,
         height: ph,
       };
-      const body = Matter.Bodies.rectangle(startX + lx + pw / 2, startY + ly + ph / 2, pw, ph, {
+      const body = Matter.Bodies.rectangle(startX + lx + w / 2, startY + ly + ph / 2, w, ph, {
         ...bodyOptions,
         plugin: { domolition: { ...piece, row, col } },
       });
