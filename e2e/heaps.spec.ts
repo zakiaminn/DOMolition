@@ -38,6 +38,10 @@ for (const effect of ['glass', 'grid'] as const) {
     ['an element as big as the window', [0, 0, WIDTH, HEIGHT]],
     ['an element as big as the window of a phone', [0, 0, PHONE.width, PHONE.height], PHONE],
     ['the end of a very high element', [240, HEIGHT - 3000, 800, 3000]],
+    ['a bar at the bottom', [0, HEIGHT - 110, WIDTH, 110]],
+    ['a sheet at the bottom', [0, HEIGHT - 324, WIDTH, 324]],
+    ['a sheet at the bottom of a phone', [0, PHONE.height - 380, PHONE.width, 380], PHONE],
+    ['a sheet at the bottom of a phone with a small gap around it', [16, PHONE.height - 396, PHONE.width - 32, 380], PHONE],
   ] as const) {
     test(`${effect} drops ${name} out of view`, async ({ render, page }) => {
       if (viewport) await page.setViewportSize(viewport);
@@ -61,12 +65,30 @@ for (const effect of ['glass', 'grid'] as const) {
     expect(heap.top).toBeGreaterThan(HEIGHT * 0.4);
   });
 
-  // Up to half of the window there is room for the pieces, so all of them stay in view.
+  // They cover 45% and 25% of the window. Higher up there would be room for all of it.
+  for (const [name, [left, top, width, height]] of [
+    ['a sheet with a little room below', [0, 266, WIDTH, 324]],
+    ['a card at the bottom that is a little wider than half of the window', [288, HEIGHT - 324, 704, 324]],
+  ] as const) {
+    test(`${effect} sinks a part of the heap of ${name}`, async ({ render, page }) => {
+      await render(box(left, top, width, height));
+      const heap = await heapOf(page, effect);
+      expect(heap.filled).toBeGreaterThan(0.02);
+      expect(heap.filled).toBeLessThan(((width * height) / (WIDTH * HEIGHT)) * 0.7);
+      expect(heap.bottom).toBeGreaterThan(HEIGHT - 10);
+    });
+  }
+
+  // Here the heap stays below the middle of the element and of the window, so all of it stays in view.
   for (const [name, [left, top, width, height], style] of [
     ['a card', [480, 200, 320, 240]],
     ['a high card with a little room below', [340, 40, 600, 640]],
     ['a sidebar as high as the window', [0, 0, 240, HEIGHT]],
     ['an element that covers almost half of the window', [333, 0, 614, HEIGHT]],
+    ['a card in a bottom corner', [WIDTH - 336, HEIGHT - 256, 320, 240]],
+    ['a card at the bottom that is almost half as wide as the window', [340, HEIGHT - 240, 600, 240]],
+    ['a bar with just enough room below', [0, 340, WIDTH, 250]],
+    ['a bar at the top', [0, 0, WIDTH, 250]],
     // The box around it covers more than half of the window.
     ['a turned element', [290, 160, 700, 400], 'rotate: 30deg'],
   ] as const) {
