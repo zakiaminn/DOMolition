@@ -1,14 +1,10 @@
 // What the effects with real physics share. Apart from shared.ts, because matter-js is most of the download
 // and the other effects do without it.
 import Matter from 'matter-js';
-import { sourceScale, type ShatterOptions } from './shared';
+import { cornersOf, sourceScale, type ShatterOptions } from './shared';
 
 // So thick that fast pieces can't tunnel.
 const THICK = 1000;
-// A heap has a place in the window as long as the element covers at most this share of it.
-const HEAP_SHARE = 0.5;
-// Above that the bounds move out, by 3% of the window's height for every 1% more. So there is no jump at the limit.
-const GROWTH = 3;
 
 /** A static floor with its top at `top`, wider than the viewport. */
 export const addFloor = (engine: Matter.Engine, canvasWidth: number, top: number) => {
@@ -21,34 +17,36 @@ export const addFloor = (engine: Matter.Engine, canvasWidth: number, top: number
   return floor;
 };
 
-/** Static walls, floor and ceiling around the viewport, `outside` px away from it. */
-export const addBounds = (engine: Matter.Engine, canvasWidth: number, canvasHeight: number, outside = 0) => {
+/** Static walls, floor and ceiling around the viewport. */
+export const addBounds = (engine: Matter.Engine, canvasWidth: number, canvasHeight: number) => {
   const t = THICK;
-  const floor = addFloor(engine, canvasWidth, canvasHeight + outside);
-  const leftWall = Matter.Bodies.rectangle(-t / 2 - outside, canvasHeight / 2, t, canvasHeight * 6, { isStatic: true });
-  const rightWall = Matter.Bodies.rectangle(canvasWidth + t / 2 + outside, canvasHeight / 2, t, canvasHeight * 6, { isStatic: true });
-  const ceiling = Matter.Bodies.rectangle(canvasWidth / 2, -canvasHeight * 2 - t / 2 - outside, canvasWidth * 3, t, { isStatic: true });
+  const floor = addFloor(engine, canvasWidth, canvasHeight);
+  const leftWall = Matter.Bodies.rectangle(-t / 2, canvasHeight / 2, t, canvasHeight * 6, { isStatic: true });
+  const rightWall = Matter.Bodies.rectangle(canvasWidth + t / 2, canvasHeight / 2, t, canvasHeight * 6, { isStatic: true });
+  const ceiling = Matter.Bodies.rectangle(canvasWidth / 2, -canvasHeight * 2 - t / 2, canvasWidth * 3, t, { isStatic: true });
   Matter.Composite.add(engine.world, [leftWall, rightWall, ceiling]);
   return floor;
 };
 
 /**
- * Bounds for pieces that spread out and land in a heap. An element that covers more than half of the window leaves
- * them no place to spread to: the heap would fill the window, and still look like the element. So then the bounds are
- * further away, and the heap ends up partly or completely out of view.
+ * Bounds for pieces that spread out and land in a heap. When the element covers more than half of the window, there
+ * is no place left to spread to: the heap would fill the window, and still look like the element. So then the bounds
+ * are bigger than the window, on every side, and the heap ends up partly or completely out of view.
  */
 export const addHeapBounds = (
   engine: Matter.Engine,
-  { width, height, startX, startY, canvasWidth, canvasHeight, outlines }: ShatterOptions
+  { width, height, startX, startY, canvasWidth, canvasHeight, outlines = [cornersOf(0, 0, width, height)] }: ShatterOptions
 ) => {
-  const box = width * height;
+  addBounds(engine, canvasWidth, canvasHeight);
+  // The part in view, and what is above it, because that falls into the window.
+  const across = Math.min(width, canvasWidth, startX + width, canvasWidth - startX);
+  const down = Math.min(height, canvasHeight - startY);
   // A turned element, or one with a dialog next to it, doesn't fill its box.
-  const drawn = outlines?.reduce((sum, outline) => sum + Matter.Vertices.area(outline as Matter.Vector[], false), 0) ?? box;
-  const across = Math.max(0, Math.min(startX + width, canvasWidth) - Math.max(startX, 0));
-  // What is above the window counts too, because it falls into it.
-  const down = Math.min(startY + height, canvasHeight) - startY;
-  const covered = (across * down * Math.min(1, drawn / box)) / (canvasWidth * canvasHeight);
-  addBounds(engine, canvasWidth, canvasHeight, Math.max(0, covered - HEAP_SHARE) * GROWTH * canvasHeight);
+  const drawn = outlines.reduce((sum, outline) => sum + Matter.Vertices.area(outline, false), 0);
+  const covered = Math.min(across * down, drawn) / (canvasWidth * canvasHeight);
+  // 6% bigger for every 1% above the half, so there is no jump: just above it, an effect looks almost the same.
+  const size = 1 + 6 * (covered - 0.5);
+  if (size > 1) Matter.Composite.scale(engine.world, size, size, { x: canvasWidth / 2, y: canvasHeight / 2 });
 };
 
 /** A body counts as done once it's asleep or has left the visible area. */
