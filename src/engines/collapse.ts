@@ -59,13 +59,15 @@ export const createCollapseEngine = (opts: ShatterOptions): ShatterEngineInstanc
 
   // Release schedule: bottom rows first, and the middle columns a little before
   // the edges so the building folds in on itself instead of toppling over.
+  // It starts at the lowest row in view. The time for the rows below it would look like a late start.
+  const lowestRow = bodies[bodies.length - 1]?.plugin.domolition.row;
   const rowGapTicks = clamp(Math.round(36 / rows), 2, 6);
   const centreCol = (cols - 1) / 2;
   const rumbleTicks = Math.round(RUMBLE_MS / STEP_MS);
   const schedule = bodies
     .map((body) => {
       const { row, col } = body.plugin.domolition as { row: number; col: number };
-      const fromBottom = rows - 1 - row;
+      const fromBottom = lowestRow - row;
       const edgeness = centreCol > 0 ? Math.abs(col - centreCol) / centreCol : 0;
       const at = rumbleTicks + fromBottom * rowGapTicks + Math.round(edgeness * 6 + Math.random() * 4);
       return { body, at, col };
