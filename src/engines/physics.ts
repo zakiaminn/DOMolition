@@ -3,18 +3,28 @@
 import Matter from 'matter-js';
 import { sourceScale, type ShatterOptions } from './shared';
 
-/** Thick static walls, floor and ceiling around the viewport. Thick so fast pieces can't tunnel. */
-export const addBounds = (engine: Matter.Engine, canvasWidth: number, canvasHeight: number) => {
-  const t = 1000;
-  const floor = Matter.Bodies.rectangle(canvasWidth / 2, canvasHeight + t / 2, canvasWidth * 3, t, {
+// So thick that fast pieces can't tunnel.
+const THICK = 1000;
+
+/** A static floor with its top at `top`, wider than the viewport. */
+export const addFloor = (engine: Matter.Engine, canvasWidth: number, top: number) => {
+  const floor = Matter.Bodies.rectangle(canvasWidth / 2, top + THICK / 2, canvasWidth * 3, THICK, {
     isStatic: true,
     friction: 0.8,
     restitution: 0.2,
   });
+  Matter.Composite.add(engine.world, floor);
+  return floor;
+};
+
+/** Static walls, floor and ceiling around the viewport. */
+export const addBounds = (engine: Matter.Engine, canvasWidth: number, canvasHeight: number) => {
+  const t = THICK;
+  const floor = addFloor(engine, canvasWidth, canvasHeight);
   const leftWall = Matter.Bodies.rectangle(-t / 2, canvasHeight / 2, t, canvasHeight * 6, { isStatic: true });
   const rightWall = Matter.Bodies.rectangle(canvasWidth + t / 2, canvasHeight / 2, t, canvasHeight * 6, { isStatic: true });
   const ceiling = Matter.Bodies.rectangle(canvasWidth / 2, -canvasHeight * 2 - t / 2, canvasWidth * 3, t, { isStatic: true });
-  Matter.Composite.add(engine.world, [floor, leftWall, rightWall, ceiling]);
+  Matter.Composite.add(engine.world, [leftWall, rightWall, ceiling]);
   return floor;
 };
 
