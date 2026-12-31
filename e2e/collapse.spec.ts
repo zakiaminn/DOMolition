@@ -7,13 +7,16 @@ test.use({ viewport: { width: WIDTH, height: HEIGHT } });
 const box = (left: number, top: number, width: number, height: number) =>
   `<div id="target" style="position: absolute; left: ${left}px; top: ${top}px; width: ${width}px; height: ${height}px; background: teal"></div>`;
 
-/** Plays `collapse` to the end. Returns where the rubble (teal) is then, or null when nothing is left, and if there was dust. */
-const collapse = async (page: Page, selector = '#target') => {
-  // The same random numbers every time, so it always breaks the same way.
-  await page.evaluate(() => {
+/** The same random numbers every time, so it always breaks the same way. */
+const fixRandom = (page: Page) =>
+  page.evaluate(() => {
     let seed = 1;
     Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   });
+
+/** Plays `collapse` to the end. Returns where the rubble (teal) is then, or null when nothing is left, and if there was dust. */
+const collapse = async (page: Page, selector = '#target') => {
+  await fixRandom(page);
   const run = await shatter(page.locator(selector), { effect: 'collapse' });
   await run.canvas();
   const watcher = await page.evaluateHandle(() => {
@@ -94,5 +97,24 @@ for (const [name, [left, top, width, height]] of [
     const { rubble } = await collapse(page);
     expect(rubble!.bottom).toBeGreaterThan(HEIGHT - 10);
     expect(rubble!.top).toBeLessThan(HEIGHT - height * 0.8);
+  });
+}
+
+for (const [rows, height] of [
+  ['a few rows', 3000],
+  // One row is higher than the window.
+  ['only one row', 12000],
+] as const) {
+  test(`collapse has clearly broken a very high element with ${rows} in view once it is gone`, async ({ render, page }) => {
+    const target = await render(box(0, 0, WIDTH, height));
+    await fixRandom(page);
+    const covered = await target.evaluate(async (element) => {
+      await window.DOMolition.shatter(element as HTMLElement, { effect: 'collapse' }).gone;
+      const canvas = document.querySelector<HTMLCanvasElement>('canvas[data-domolition]')!;
+      const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+      return data.filter((value, i) => i % 4 === 3 && value > 128).length / (data.length / 4);
+    });
+    // It covered the whole window. When the rows below the window take their time first, it still covers 95% or more.
+    expect(covered).toBeLessThan(0.85);
   });
 }
