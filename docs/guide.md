@@ -124,7 +124,7 @@ The classic blocky explosion: a clean grid of rectangles that fly outward. `rows
 
 ### `collapse`
 
-A controlled demolition. The UI shudders for a beat, then gives way from the bottom up, caves in toward the middle and settles into a heap, with a puff of dust where the rubble lands. `rows` and `cols` set the size of the blocks, such as `rows={14} cols={12}`.
+A controlled demolition. The UI shudders for a beat, then gives way from the bottom up, caves in toward the middle and settles into a heap, with a puff of dust where the rubble lands. Without enough room below the UI, the heap sinks out of view. `rows` and `cols` set the size of the blocks, such as `rows={14} cols={12}`.
 
 ![The board caves in from the bottom up, like a building being demolished](../assets/collapseeffectdemo.gif)
 
