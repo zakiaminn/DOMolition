@@ -1,6 +1,6 @@
 import Matter from 'matter-js';
 import { Delaunay } from 'd3-delaunay';
-import { addBounds, createPolyBody, drawPolyBody, isBodyDone, keepVisible } from './physics';
+import { addHeapBounds, createPolyBody, drawPolyBody, isBodyDone, keepVisible } from './physics';
 import { createLoop, seededRandom, type Effect, type ShatterEngineInstance, type ShatterOptions } from './shared';
 
 // Kept for backwards compatibility with anything importing types from here.
@@ -88,7 +88,7 @@ export const createGlassEngine = (opts: ShatterOptions): ShatterEngineInstance =
 
   const engine = Matter.Engine.create({ enableSleeping: true });
   engine.gravity.y = 1;
-  addBounds(engine, canvasWidth, canvasHeight);
+  addHeapBounds(engine, opts);
 
   const { voronoi, actualCount } = buildVoronoi(width, height, shardCount);
   const shards: Matter.Body[] = [];

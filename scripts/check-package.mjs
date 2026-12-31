@@ -61,7 +61,7 @@ try {
   for (const [effect, unused, limit] of [
     ['melt', physics, 20],
     ['disintegrate', physics, 21],
-    ['grid', voronoi, 48],
+    ['grid', voronoi, 49],
     ['implode', voronoi, 48],
     ['collapse', voronoi, 49],
     ['slice', voronoi, 50],

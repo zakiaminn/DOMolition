@@ -1,5 +1,5 @@
 import Matter from 'matter-js';
-import { addBounds, createGridBodies, drawRectBody, isBodyDone, keepVisible } from './physics';
+import { addHeapBounds, createGridBodies, drawRectBody, isBodyDone, keepVisible } from './physics';
 import { createLoop, type Effect, type ShatterEngineInstance, type ShatterOptions } from './shared';
 
 // The middle has blown clear.
@@ -12,7 +12,7 @@ export const createGridEngine = (opts: ShatterOptions): ShatterEngineInstance =>
   // Sleeping lets resting rubble go still for real, so the loop can end.
   const engine = Matter.Engine.create({ enableSleeping: true });
   engine.gravity.y = 1;
-  addBounds(engine, canvasWidth, canvasHeight);
+  addHeapBounds(engine, opts);
 
   const bodies = keepVisible(
     createGridBodies(opts, rows, cols, {

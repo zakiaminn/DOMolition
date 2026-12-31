@@ -106,7 +106,7 @@ Choose one with `effect`: a prop on the wrapper, an option for `shatter()`.
 
 ### `glass`
 
-Cracks first and holds for 250 ms, then shatters into jagged shards. `shardCount` sets about how many, such as `shardCount={200}`.
+Cracks first and holds for 250 ms, then shatters into jagged shards. When the UI covers more than half of the window, the heap of shards sinks out of view. `shardCount` sets about how many, such as `shardCount={200}`.
 
 ![The board cracks like glass and falls into a heap of shards](../assets/glasseffectdemo.gif)
 
@@ -118,7 +118,7 @@ Breaks into a grid and is pulled into the middle, where the pieces shrink and va
 
 ### `grid`
 
-The classic blocky explosion: a clean grid of rectangles that fly outward. `rows` and `cols` set the grid, such as `rows={12} cols={10}`.
+The classic blocky explosion: a clean grid of rectangles that fly outward. When the UI covers more than half of the window, the heap of pieces sinks out of view. `rows` and `cols` set the grid, such as `rows={12} cols={10}`.
 
 ![The board blows apart in blocks that fly in all directions and pile up](../assets/grideffectdemo.gif)
 
