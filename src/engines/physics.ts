@@ -17,13 +17,13 @@ export const addFloor = (engine: Matter.Engine, canvasWidth: number, top: number
   return floor;
 };
 
-/** Static walls, floor and ceiling around the viewport. */
-export const addBounds = (engine: Matter.Engine, canvasWidth: number, canvasHeight: number) => {
+/** Static walls, floor and ceiling around the viewport, `outside` px away from it. */
+export const addBounds = (engine: Matter.Engine, canvasWidth: number, canvasHeight: number, outside = 0) => {
   const t = THICK;
-  const floor = addFloor(engine, canvasWidth, canvasHeight);
-  const leftWall = Matter.Bodies.rectangle(-t / 2, canvasHeight / 2, t, canvasHeight * 6, { isStatic: true });
-  const rightWall = Matter.Bodies.rectangle(canvasWidth + t / 2, canvasHeight / 2, t, canvasHeight * 6, { isStatic: true });
-  const ceiling = Matter.Bodies.rectangle(canvasWidth / 2, -canvasHeight * 2 - t / 2, canvasWidth * 3, t, { isStatic: true });
+  const floor = addFloor(engine, canvasWidth, canvasHeight + outside);
+  const leftWall = Matter.Bodies.rectangle(-t / 2 - outside, canvasHeight / 2, t, canvasHeight * 6, { isStatic: true });
+  const rightWall = Matter.Bodies.rectangle(canvasWidth + t / 2 + outside, canvasHeight / 2, t, canvasHeight * 6, { isStatic: true });
+  const ceiling = Matter.Bodies.rectangle(canvasWidth / 2, -canvasHeight * 2 - t / 2 - outside, canvasWidth * 3, t, { isStatic: true });
   Matter.Composite.add(engine.world, [leftWall, rightWall, ceiling]);
   return floor;
 };
