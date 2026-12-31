@@ -1,5 +1,5 @@
 import Matter from 'matter-js';
-import { addBounds, addFloor, createGridBodies, drawRectBody, isBodyDone, keepVisible } from './physics';
+import { addBounds, addFloor, createGridBodies, cutOff, drawRectBody, isBodyDone, keepVisible } from './physics';
 import { clamp, createLoop, STEP_MS, type Effect, type ShatterEngineInstance, type ShatterOptions } from './shared';
 
 // How long the building rumbles before the charges go.
@@ -44,14 +44,18 @@ export const createCollapseEngine = (opts: ShatterOptions): ShatterEngineInstanc
     addFloor(engine, canvasWidth, canvasHeight + missing * SINK);
   }
 
-  const bodies = keepVisible(
-    createGridBodies(opts, rows, cols, {
+  const pieces = createGridBodies(
+    opts,
+    rows,
+    cols,
+    {
       restitution: 0.05, // Masonry doesn't bounce
       friction: 0.9,
       density: 0.05,
-    }).bodies,
-    opts
+    },
+    cutOff(opts)
   );
+  const bodies = keepVisible(pieces.bodies, opts);
 
   // Release schedule: bottom rows first, and the middle columns a little before
   // the edges so the building folds in on itself instead of toppling over.

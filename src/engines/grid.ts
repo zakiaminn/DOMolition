@@ -1,5 +1,5 @@
 import Matter from 'matter-js';
-import { addHeapBounds, createGridBodies, drawRectBody, isBodyDone, keepVisible } from './physics';
+import { addHeapBounds, createGridBodies, cutOff, drawRectBody, isBodyDone, keepVisible } from './physics';
 import { createLoop, type Effect, type ShatterEngineInstance, type ShatterOptions } from './shared';
 
 // The middle has blown clear.
@@ -14,18 +14,23 @@ export const createGridEngine = (opts: ShatterOptions): ShatterEngineInstance =>
   engine.gravity.y = 1;
   addHeapBounds(engine, opts);
 
-  const bodies = keepVisible(
-    createGridBodies(opts, rows, cols, {
+  const cut = cutOff(opts);
+  const pieces = createGridBodies(
+    opts,
+    rows,
+    cols,
+    {
       restitution: 0.4, // Bounciness
       friction: 0.8,
       density: 0.05,
-    }).bodies,
-    opts
+    },
+    cut
   );
+  const bodies = keepVisible(pieces.bodies, opts);
   Matter.Composite.add(engine.world, bodies);
 
-  // The explosion: push every piece away from the element's centre.
-  const centerX = startX + width / 2;
+  // The explosion: push every piece away from the centre of what is in view from side to side.
+  const centerX = startX + (cut.left + width - cut.right) / 2;
   const centerY = startY + height / 2;
   bodies.forEach((body) => {
     const dx = body.position.x - centerX;
