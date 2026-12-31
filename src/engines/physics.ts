@@ -201,6 +201,7 @@ export const createGridBodies = (
   const bodies: Matter.Body[] = [];
   for (let row = 0; row < rows; row++) {
     for (let col = 0; col < cols; col++) {
+      // `off` comes off the left of this piece, and `w` is what is left of it.
       const off = Math.max(0, cut.left - col * pw);
       const lx = col * pw + off;
       const ly = row * ph;
