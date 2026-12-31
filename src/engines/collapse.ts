@@ -1,5 +1,5 @@
 import Matter from 'matter-js';
-import { addBounds, createGridBodies, drawRectBody, isBodyDone, keepVisible } from './physics';
+import { addBounds, addFloor, createGridBodies, drawRectBody, isBodyDone, keepVisible } from './physics';
 import { clamp, createLoop, STEP_MS, type Effect, type ShatterEngineInstance, type ShatterOptions } from './shared';
 
 // How long the building rumbles before the charges go.
@@ -7,6 +7,8 @@ const RUMBLE_MS = 320;
 // The top gives way last. Before that, half of it still stands.
 const GONE_TICKS = 60;
 const MAX_DUST = 160;
+// How far the floor goes down for every px of room that is missing. Without any room, the heap is then out of view.
+const SINK = 4;
 
 interface Dust {
   x: number;
@@ -24,11 +26,23 @@ interface Dust {
  * footprint with a puff of dust where the rubble lands.
  */
 export const createCollapseEngine = (opts: ShatterOptions): ShatterEngineInstance => {
-  const { width, rows = 10, cols = 8, sourceCanvas, ctx, startX, canvasWidth, canvasHeight, onGone, onComplete } = opts;
+  const { width, height, rows = 10, cols = 8, sourceCanvas, ctx, startX, startY, canvasWidth, canvasHeight, onGone, onComplete } = opts;
 
   const engine = Matter.Engine.create({ enableSleeping: true });
   engine.gravity.y = 1;
-  const floor = addBounds(engine, canvasWidth, canvasHeight);
+
+  // The heap is about as high as the element. If its top stays above the middle of what was in view, it looks as if
+  // the element is still standing.
+  const middle = (Math.max(startY, 0) + startY + height) / 2;
+  const missing = middle - (canvasHeight - height);
+  const hasRoom = missing <= 0;
+  const floor = (hasRoom ? addBounds : addFloor)(engine, canvasWidth, canvasHeight);
+  if (!hasRoom) {
+    // So then the pieces land deeper. At the bottom of the window they only kick up dust. No walls either, as
+    // pieces could get stuck between them on the way down.
+    floor.isSensor = true;
+    addFloor(engine, canvasWidth, canvasHeight + missing * SINK);
+  }
 
   const bodies = keepVisible(
     createGridBodies(opts, rows, cols, {
