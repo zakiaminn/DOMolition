@@ -6,12 +6,15 @@ test.use({ viewport: { width: WIDTH, height: HEIGHT } });
 
 type Place = readonly [left: number, top: number, width: number, height: number];
 
-/** Teal where it is in view from side to side, and red where it sticks out. `fixed`, so the page can't scroll to it. */
-const box = ([left, top, width, height]: Place, style = '') => {
-  const [from, to] = [-left, WIDTH - left];
-  const colors = `red ${from}px, teal ${from}px ${to}px, red ${to}px`;
-  return `<div id="target" style="position: fixed; left: ${left}px; top: ${top}px; width: ${width}px; height: ${height}px; background: linear-gradient(to right, ${colors}); ${style}"></div>`;
-};
+/** `fixed`, so the page can't scroll to what sticks out. */
+const box = ([left, top, width, height]: Place, style = '', inside = '') =>
+  `<div id="target" style="position: fixed; left: ${left}px; top: ${top}px; width: ${width}px; height: ${height}px; background: teal; ${style}">${inside}</div>`;
+
+/** Red boxes over what sticks out at the sides. Not a gradient: Firefox can paint all of it red. */
+const redSides = ([left, , width]: Place) =>
+  [['left', -left], ['right', left + width - WIDTH]]
+    .map(([side, size]) => `<div style="position: absolute; top: 0; ${side}: 0; width: ${Math.max(0, Number(size))}px; height: 100%; background: red"></div>`)
+    .join('');
 
 /** How much of the window the part between its sides covers (0 to 1). What is above the window counts, because it falls in. */
 const shareOf = ([left, top, width, height]: Place) =>
@@ -48,7 +51,7 @@ for (const effect of ['glass', 'grid', 'collapse'] as const) {
     ['at the top and at the right', [900, -200, 900, 460]],
   ] as const) {
     test(`${effect} breaks only the part in view of an element that sticks out ${name}`, async ({ render, page }) => {
-      await render(box(place));
+      await render(box(place, '', redSides(place)));
       const { filled, red } = await endOf(page, effect);
       // At most the 2px that stay at each side.
       expect(red).toBeLessThan(0.003);
@@ -61,7 +64,7 @@ for (const effect of ['glass', 'grid', 'collapse'] as const) {
   test(`${effect} breaks only the part in view of a turned element that sticks out`, async ({ render, page }) => {
     // Its middle is at the side of the window, so half of it is in view.
     const place = [WIDTH - 300, 100, 600, 200] as const;
-    await render(box(place, 'background: teal; rotate: 20deg'));
+    await render(box(place, 'rotate: 20deg'));
     const { filled } = await endOf(page, effect);
     const half = (600 * 200) / 2 / (WIDTH * HEIGHT);
     expect(filled).toBeLessThan(half + 0.005);
@@ -81,7 +84,7 @@ for (const effect of ['glass', 'grid', 'collapse'] as const) {
 
   test(`${effect} leaves all of an element that is exactly between the sides of the window`, async ({ render, page }) => {
     const place = [0, 100, WIDTH, 200] as const;
-    await render(box(place));
+    await render(box(place, '', redSides(place)));
     const { filled, red } = await endOf(page, effect);
     expect(red).toBe(0);
     expect(filled).toBeGreaterThan(shareOf(place) * 0.9);
